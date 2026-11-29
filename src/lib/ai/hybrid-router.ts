@@ -314,7 +314,7 @@ export function buildSanitizedCloudPayload(
     currency: /^[A-Z]{3}$/.test(summary.currency) ? summary.currency : null,
     lines: summary.lineItems.map((line, index) => ({
       number: numberFor(index),
-      codes: [line.cptCode],
+      codes: line.cptCode ? [line.cptCode] : [],
       diagnoses: line.diagnosisCodes,
       adjustments: line.carcCodes,
       billedMinor: safeAmount(line.billedMinor),

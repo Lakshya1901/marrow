@@ -163,7 +163,11 @@ export function parseJsonToClaimDocument(rawJson: string, fallbackTitle = "Uploa
   };
 }
 
-export function parseTextBillToClaimDocument(rawText: string, title = "Uploaded Text Bill"): ClaimDocument {
+export function parseTextBillToClaimDocument(
+  rawText: string,
+  title = "Uploaded Text Bill",
+  options: { fromScan?: boolean } = {},
+): ClaimDocument {
   const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
   const matchField = (re: RegExp): string | undefined => {
@@ -232,21 +236,37 @@ export function parseTextBillToClaimDocument(rawText: string, title = "Uploaded 
 
   const lineItems: ClaimLineItem[] = [];
   const defaultServiceDate = matchField(/^(?:Service\s*Date|Date\s*of\s*Service|DOS)\s*:\s*(\d{4}-\d{2}-\d{2})/i) ?? "";
+  let ambiguousCharges = 0;
 
   for (const line of lines) {
     // Match lines containing CPT/HCPCS/service code + monetary figure
     // e.g. "2025-01-15 | 99285 | Mod 25 | ER Visit Level 5 | $4,250.00 | Dx: R07.9 | CARC: CO-50"
     const dateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/);
-    const codeMatch = line.replace(dateMatch?.[0] ?? "", "").match(/\b(?:CPT|HCPCS|Code|Item)?\s*[:#]?\s*([A-Z]?\d{4,5}[A-Z]?)\b/i);
-    const moneyMatch = line.match(/(?:\$|USD|AUD|CAD|EUR|GBP|NZD|SGD|INR)?\s*([0-9,]+\.\d{2})\b/);
-    if (!codeMatch || !moneyMatch) continue;
-    // Skip header lines like DOB/SSN/Account/Phone
+    const amountPattern = options.fromScan
+      ? /(?<![\d.,])(?<sign>[-−(])?\s*(?:[$€£₹]|USD|AUD|CAD|EUR|GBP|NZD|SGD|INR)?\s*([0-9,]+\.\d{2})\b/gi
+      : /(?:\$|USD|AUD|CAD|EUR|GBP|NZD|SGD|INR)?\s*([0-9,]+\.\d{2})\b/g;
+    const amounts = [...line.matchAll(amountPattern)];
+    const moneyMatch = amounts[0];
+    const chargeText = line.replace(dateMatch?.[0] ?? "", "");
+    const codeText = options.fromScan ? chargeText.replace(amountPattern, " ") : chargeText;
+    const codeMatch = codeText.match(options.fromScan
+      ? /\b(?:(?:CPT|HCPCS)\s*[:#]?\s*)?(\d{5}|[A-Z]\d{4}|\d{4}[A-Z])\b/i
+      : /\b(?:CPT|HCPCS|Code|Item)?\s*[:#]?\s*([A-Z]?\d{4,5}[A-Z]?)\b/i);
+    if (!moneyMatch || (!codeMatch && !options.fromScan)) continue;
     if (/^(?:DOB|SSN|Phone|Email|Patient|Member|Policy|Account|Total|Amount\s*Due|Facility|Payer)/i.test(line)) {
       continue;
     }
+    if (options.fromScan) {
+      if (/^(?:sub[ -]?total|(?:bill|grand)\s+total|balance|previous\s+balance|amount|insurance|pay(?:ment|ments|\s+by)|adjustment|discount|tax|copay|deductible|statement|invoice|service\s+date|provider|hospital|clinic)\b/i.test(line) ||
+        !/\p{L}/u.test(codeText.replace(codeMatch?.[0] ?? "", ""))) continue;
+      if (amounts.length !== 1 || moneyMatch.groups?.sign || /[-−)]\s*$/.test(line)) {
+        ambiguousCharges += 1;
+        continue;
+      }
+    }
 
-    const cptCode = codeMatch[1].toUpperCase();
-    const billedMinor = parseMoneyStringToMinor(moneyMatch[1]);
+    const cptCode = codeMatch?.[1].toUpperCase() ?? "";
+    const billedMinor = parseMoneyStringToMinor(moneyMatch[options.fromScan ? 2 : 1]);
     const serviceDate = dateMatch?.[1] ?? defaultServiceDate;
 
     const modMatch = line.match(/\b(?:Mod(?:ifiers?)?)[:\s]+([A-Z0-9]{2}(?:[\s,]+[A-Z0-9]{2})*)/i);
@@ -264,6 +284,7 @@ export function parseTextBillToClaimDocument(rawText: string, title = "Uploaded 
     const description = line
       .replace(dateMatch?.[0] ?? "", "")
       .replace(moneyMatch[0], "")
+      .replace(options.fromScan ? codeMatch?.[0] ?? "" : "", "")
       .replace(/\b(?:CPT|HCPCS|Mod(?:ifiers?)?|Units?|Qty|Dx|CARC|RARC)\b[:\s]*/gi, "")
       .replace(/\|/g, " ")
       .replace(/\s+/g, " ")
@@ -286,6 +307,10 @@ export function parseTextBillToClaimDocument(rawText: string, title = "Uploaded 
     });
   }
 
+  const scannedCurrencies = options.fromScan
+    ? new Set(rawText.match(/\b(?:USD|AUD|CAD|EUR|GBP|NZD|SGD|INR)\b/g) ?? [])
+    : new Set<string>();
+  const scannedCurrency = scannedCurrencies.size === 1 ? [...scannedCurrencies][0] : undefined;
   const totalBilledMinor = lineItems.reduce((sum, li) => sum + li.billedMinor, 0);
   const dates = lineItems.map((l) => l.serviceDate).filter(Boolean).sort();
 
@@ -293,7 +318,12 @@ export function parseTextBillToClaimDocument(rawText: string, title = "Uploaded 
     id: `txt-claim-${Date.now()}`,
     title,
     format: "txt",
-    currency: (currencyMatch?.toUpperCase() || (detected.countryCode === "US" && rawText.includes("$") ? "USD" : "XXX")) as CurrencyCode,
+    extractionIncomplete: ambiguousCharges ? {
+      isIncomplete: true,
+      reason: "Some rows had unclear amounts.",
+      omittedPagesOrLines: ambiguousCharges,
+    } : undefined,
+    currency: (currencyMatch?.toUpperCase() || scannedCurrency || (detected.countryCode === "US" && rawText.includes("$") ? "USD" : "XXX")) as CurrencyCode,
     totalBilledMinor,
     serviceDateStart: dates[0] || defaultServiceDate,
     serviceDateEnd: dates[dates.length - 1] || defaultServiceDate,

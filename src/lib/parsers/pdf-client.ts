@@ -31,7 +31,8 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
   const pdf = await loadingTask.promise;
   const pageCount = pdf.numPages;
 
-  let textParts: string[] = [];
+  const textParts: string[] = [];
+  const pagesWithoutText: number[] = [];
   let omittedPages = 0;
 
   for (let p = 1; p <= pageCount; p++) {
@@ -44,7 +45,7 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
       .trim();
 
     if (!pageText) {
-      omittedPages += 1;
+      pagesWithoutText.push(p);
     } else {
       const candidate = `[Page ${p}]\n${pageText}\n`;
       if (textParts.join("\n").length + candidate.length > MAX_LOCAL_EXTRACTED_CHARS) {
@@ -57,23 +58,14 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
 
   const combinedText = textParts.join("\n").trim();
 
-  // If text extraction succeeded sufficiently, return local text directly
-  if (combinedText.length >= 60) {
-    return {
-      extractedText: combinedText,
-      pageImagesBase64: [],
-      pageCount,
-      isScannedFallback: false,
-      exceededBudget: omittedPages > 0,
-      omittedPages,
-    };
-  }
+  // A scanned PDF can contain only headers as selectable text. Render those pages as images too.
+  const isScannedFallback = combinedText.length < 60;
+  const pagesToRender = isScannedFallback
+    ? Array.from({ length: Math.min(pageCount, MAX_LOCAL_RENDERED_PAGES) }, (_, index) => index + 1)
+    : pagesWithoutText.slice(0, MAX_LOCAL_RENDERED_PAGES);
+  const pageImagesBase64: LocalPdfExtractionResult["pageImagesBase64"] = [];
 
-  // Scanned PDF fallback: render first bounded pages to base64 PNG in-browser for Route A ONLY_ON_DEVICE
-  const pageImagesBase64: Array<{ pageNumber: number; mimeType: "image/png"; dataBase64: string }> = [];
-  const renderCount = Math.min(pageCount, MAX_LOCAL_RENDERED_PAGES);
-
-  for (let p = 1; p <= renderCount; p++) {
+  for (const p of pagesToRender) {
     const page = await pdf.getPage(p);
     const viewport = page.getViewport({ scale: 1.5 });
     const canvas = document.createElement("canvas");
@@ -94,12 +86,17 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
     }
   }
 
+  const unreadPages = isScannedFallback
+    ? pageCount - pageImagesBase64.length
+    : omittedPages + pagesWithoutText.length - pageImagesBase64.length;
+  await pdf.destroy();
+
   return {
     extractedText: combinedText,
     pageImagesBase64,
     pageCount,
-    isScannedFallback: true,
-    exceededBudget: pageImagesBase64.length < pageCount,
-    omittedPages: pageCount - pageImagesBase64.length,
+    isScannedFallback,
+    exceededBudget: unreadPages > 0,
+    omittedPages: unreadPages,
   };
 }

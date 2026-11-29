@@ -7,6 +7,9 @@ node_modules/
 .next/
 out/
 build/
+/public/ocr-assets/
+.firebase/
+firebase-debug*.log
 
 # Local environment
 .env.local
@@ -17,5 +20,3 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
-
-# Note: .kiro/ MUST remain tracked in version control per .kiro/steering/structure.md

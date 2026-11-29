@@ -8,6 +8,8 @@
   --color-rule: #cbbca8;
   --color-action: #443426;
   --color-action-hover: #2b2118;
+  --color-brand: #633d37;
+  --color-brand-hover: #4e2e2a;
 }
 
 html {
@@ -47,14 +49,6 @@ body {
   background: var(--color-paper);
   color: var(--color-ink);
   line-height: normal;
-}
-
-#letter-recipient {
-  -webkit-appearance: none;
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  line-height: 2.75rem;
 }
 
 .marrow-select-icon {

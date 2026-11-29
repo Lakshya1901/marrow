@@ -73,6 +73,7 @@ export interface X12LoopMeta {
 }
 
 export interface ClaimDocument {
+  extractionMethod?: "local_ocr";
   id: string;
   title: string;
   format: ClaimFormat;

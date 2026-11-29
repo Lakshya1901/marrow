@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 
 import { ChevronDown } from "lucide-react";
 import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
@@ -12,7 +13,8 @@ import {
   type NanoAvailabilityState,
 } from "@/lib/ai/hybrid-router";
 import { initializeMarrowFirebase, type FirebaseClientStatus } from "@/lib/firebase/client";
-import { parseClaimContent } from "@/lib/parsers";
+import { parseClaimContent, parseTextBillToClaimDocument } from "@/lib/parsers";
+import { recognizeBillImages } from "@/lib/parsers/ocr-client";
 import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
 import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
 import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
@@ -32,6 +34,7 @@ export function ForensicDashboard() {
   const [claim, setClaim] = useState<ClaimDocument | null>(null);
   const [schedules, setSchedules] = useState<PricingScheduleSnapshot[]>([]);
   const [source, setSource] = useState<InferenceRouteSource | null>(null);
+  const [scanText, setScanText] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingReading | null>(null);
@@ -43,11 +46,12 @@ export function ForensicDashboard() {
   const request = useRef(0);
 
   const scheduleRequest = useRef<AbortController | null>(null);
+  const scanRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     let current = true;
     void initializeMarrowFirebase().then((value) => { if (current) setFirebase(value); });
     void checkOnDeviceNanoAvailability().then((state) => { if (current) setNano({ state, percent: 0, busy: false }); });
-    return () => { current = false; scheduleRequest.current?.abort(); };
+    return () => { current = false; scheduleRequest.current?.abort(); scanRequest.current?.abort(); };
   }, []);
 
   const country = claim?.countryCode ?? null;
@@ -91,6 +95,8 @@ export function ForensicDashboard() {
   function begin() {
     request.current += 1;
     scheduleRequest.current?.abort();
+    scanRequest.current?.abort();
+    setScanText("");
     setScheduleNote("");
     setNano((reader) => ({ ...reader, busy: false }));
     setClaim(null);
@@ -115,23 +121,66 @@ export function ForensicDashboard() {
     openClaim(example());
   }
 
+  async function readWithOcr(reading: PendingReading, token: number) {
+    const { inlineImages, rawText, filename } = reading.input;
+    if (!inlineImages?.length || request.current !== token) return;
+    const controller = new AbortController();
+    scanRequest.current?.abort();
+    scanRequest.current = controller;
+    setStatus("Starting the private text scanner…");
+    try {
+      const { texts, unreadPages } = await recognizeBillImages(inlineImages, controller.signal, (page, total, progress) => {
+        if (request.current === token) setStatus(`Scanning on this device · page ${page} of ${total} · ${progress}%`);
+      });
+      if (request.current !== token) return;
+      const text = [rawText, ...texts].filter(Boolean).join("\n");
+      const claimFromScan = parseTextBillToClaimDocument(text, filename, { fromScan: true });
+      if (!claimFromScan.lineItems.length) {
+        setScanText(text);
+        setStatus(text ? "The scanner read some text but found no clear itemized charges. Review the text below or try a clearer copy."
+          : "The scanner couldn’t read this image. Try a sharper photo with the full bill in frame.");
+        return;
+      }
+
+      const omittedPages = reading.omittedPages + unreadPages;
+      if (omittedPages) claimFromScan.extractionIncomplete = {
+        isIncomplete: true,
+        reason: "Some pages could not be scanned or some charges were unclear.",
+        omittedPagesOrLines: omittedPages + (claimFromScan.extractionIncomplete?.omittedPagesOrLines ?? 0),
+      };
+      openClaim({ ...claimFromScan, extractionMethod: "local_ocr", format: /\.pdf$/i.test(filename) ? "pdf" : "image" });
+    } catch {
+      if (request.current === token && !controller.signal.aborted) {
+        setStatus("The private scanner couldn’t start. Reload Marrow or try a PDF with selectable text.");
+      }
+    }
+  }
+
   async function readPrivately(reading: PendingReading, token: number) {
     const service = firebase ?? await initializeMarrowFirebase();
     const availability = await checkOnDeviceNanoAvailability();
     if (request.current !== token) return;
     setNano({ state: availability, percent: 0, busy: false });
+    if (reading.input.inlineImages?.length && (!service.ai || availability !== "available" || reading.input.rawText)) {
+      await readWithOcr(reading, token);
+      return;
+    }
     if (service.ai && (availability === "downloadable" || availability === "downloading")) {
       setPending(reading);
       setStatus("This bill needs a one-time download so Chrome can read it privately.");
       return;
     }
     if (!service.ai || availability !== "available") {
-      setStatus("Private reading is unavailable here. Try a PDF with selectable text or open the example.");
+      setStatus("We couldn’t find itemized charges in this text. Try a clearer scan or a bill that lists each charge.");
       return;
     }
-    const result = await runFeatureAOnDeviceExtraction(service.ai, reading.input);
+    const result = await runFeatureAOnDeviceExtraction(service.ai, reading.input).catch(() => null);
     if (request.current !== token) return;
-    if (!result.ok || !result.claim?.lineItems.length) {
+    if (!result?.ok || !result.claim?.lineItems.length) {
+      if (reading.input.inlineImages?.length) {
+        await readWithOcr(reading, token);
+        return;
+      }
       setStatus("We couldn’t read the charges. Try a clearer photo or an itemized PDF.");
       return;
     }
@@ -193,11 +242,16 @@ export function ForensicDashboard() {
       } else if (lower.endsWith(".pdf") || file.type === "application/pdf") {
         const pdf = await extractPdfLocallyInBrowser(file);
         reading.omittedPages = pdf.omittedPages;
-        if (pdf.isScannedFallback) {
-          reading.input.inlineImages = pdf.pageImagesBase64;
-        } else {
+        if (pdf.pageImagesBase64.length) reading.input.inlineImages = pdf.pageImagesBase64;
+        if (!pdf.isScannedFallback && pdf.extractedText) {
           reading.input.rawText = pdf.extractedText;
-          parsed = parseClaimContent(pdf.extractedText, { filename: `${filename}.txt`, title: filename });
+          if (!reading.input.inlineImages) {
+            parsed = parseClaimContent(pdf.extractedText, { filename: `${filename}.txt`, title: filename });
+            if (!parsed.lineItems.length) {
+              const textReading = parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true });
+              parsed = { ...textReading, format: "pdf" };
+            }
+          }
         }
       } else if (/\.(png|jpe?g)$/.test(lower) || /image\/(png|jpeg)/.test(file.type)) {
         const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -217,7 +271,9 @@ export function ForensicDashboard() {
       if (request.current !== token) return;
       if (parsed?.lineItems.length) {
         if (reading.omittedPages) parsed.extractionIncomplete = {
-          isIncomplete: true, reason: "Some pages could not be read.", omittedPagesOrLines: reading.omittedPages,
+          isIncomplete: true,
+          reason: "Some pages or charges could not be read.",
+          omittedPagesOrLines: reading.omittedPages + (parsed.extractionIncomplete?.omittedPagesOrLines ?? 0),
         };
         openClaim(parsed);
       } else if (reading.input.rawText || reading.input.inlineImages?.length) {
@@ -245,8 +301,9 @@ export function ForensicDashboard() {
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void ingest(file); }}>
       <header className="flex min-h-20 items-center justify-between gap-4 border-b border-rule">
-        <button type="button" onClick={begin} className="flex min-h-11 items-center text-lg font-semibold tracking-tight">
-          Marrow
+        <button type="button" onClick={begin} className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-brand">
+          <Image src="/marrow-mark.png" alt="" width={30} height={30} />
+          <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
         </button>
         {claim && <div className="flex flex-wrap justify-end gap-x-4 text-sm font-medium text-action">
           <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
@@ -257,27 +314,32 @@ export function ForensicDashboard() {
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />
       {!claim && (
         <section className="flex-1 pb-12 pt-8 sm:pt-14">
-          <div className="grid gap-7 bg-sheet px-6 py-8 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-center sm:px-9 sm:py-12">
+          <div className="grid gap-7 border-t-2 border-brand bg-sheet px-6 py-8 md:grid-cols-[minmax(0,1fr)_13rem] md:items-center md:px-9 md:py-12">
             <div>
-              <h1 className="marrow-heading max-w-[15ch] text-balance text-[2.75rem] leading-[1.04] sm:text-6xl">
-                Something on your medical bill look wrong?
+              <h1 className="marrow-heading text-[clamp(1.75rem,9.3vw,2.5rem)] leading-[1.06] sm:text-5xl lg:text-6xl">
+                <span className="block">Make sense of</span>{" "}
+                <span className="block text-brand italic">your medical bill.</span>
               </h1>
-              <p className="mt-4 max-w-[39ch] text-base leading-relaxed text-muted">
-                Find charges worth asking about and get a question you can use when you call.
+              <p className="mt-5 max-w-[43ch] text-base leading-relaxed text-muted">
+                See an itemized breakdown, find charges worth questioning, and draft a message to your billing office.
               </p>
             </div>
-            <div className="flex flex-col items-start gap-2 border-t border-rule pt-5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-              <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="min-h-11 w-full rounded-sm bg-action px-4 font-medium text-paper hover:bg-action-hover disabled:opacity-60">
+            <div className="flex flex-col gap-1 border-t border-rule pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+              <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="min-h-11 w-full rounded-sm bg-brand px-4 font-medium text-paper hover:bg-brand-hover disabled:opacity-60">
                 Check my bill
               </button>
-              <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium underline decoration-rule underline-offset-4 hover:decoration-current">
+              <p className="mt-1 text-center text-xs text-muted">PDF or a clear JPG or PNG</p>
+              <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium text-brand underline decoration-rule underline-offset-4 hover:decoration-current">
                 Try an example
               </button>
-              <p className="w-full text-center text-xs text-muted">A sample bill covering three visits</p>
             </div>
           </div>
           <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. A summary with personal details removed may be processed online to explain a finding.</p>
           {status && <p role="status" className="mt-5 text-sm text-ink">{status}</p>}
+          {scanText && <details className="mt-3 text-sm">
+            <summary className="w-fit cursor-pointer py-2 font-medium">View scanned text on this device</summary>
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap wrap-anywhere border border-rule bg-sheet p-3">{scanText}</pre>
+          </details>}
           {pending && <button type="button" onClick={() => void enableReading(pending)} className="mt-3 min-h-11 self-start rounded-sm border border-rule px-4 text-action hover:bg-sheet">Prepare private device reader (Gemini Nano)</button>}
           <details className="mt-4 text-sm">
             <summary className="w-fit cursor-pointer py-2 text-muted">More examples</summary>
@@ -289,7 +351,7 @@ export function ForensicDashboard() {
       )}
       {reviewClaim && report && (
         <div className="flex-1 py-8 sm:py-12">
-          <BillReview key={reviewClaim.id}
+          <BillReview key={`${reviewClaim.id}:${country}:${selectedScheme}:${report.multiplierThreshold}:${report.scheduleProvenance.map((entry) => entry.releaseId).join(",")}`}
             claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
             nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote}
             onPolicyChange={(policyClauseIds, customPolicyClauseText) =>

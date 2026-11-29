@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Marrow | Check your medical bill",
+  title: "Marrow | Make sense of your medical bill",
   description:
-    "Check your medical bill privately and get a question to ask about the charges.",
+    "Review your medical bill privately, find charges worth questioning, and draft a message to your billing office.",
 };
 
 export default function RootLayout({

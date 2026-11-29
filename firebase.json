@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "public": "out",
+    "headers": [
+      {
+        "source": "/api/schedules/**",
+        "headers": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }]
+      }
+    ]
+  }
+}

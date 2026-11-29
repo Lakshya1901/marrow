@@ -196,9 +196,13 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         {source && <InferenceRouteBadge source={source} />}
       </div>
       <h1 tabIndex={-1} ref={headingRef} className="marrow-heading max-w-[24ch] text-balance text-4xl leading-[1.08] sm:text-[3.5rem]">
-        {isCombinedExample ? claim.title : finding?.title ?? (claim.extractionIncomplete?.isIncomplete ? "We reviewed part of your bill" : "No issues found in the checks we could run")}
+        {isCombinedExample ? claim.title : finding?.title ?? (claim.extractionIncomplete?.isIncomplete ? "We reviewed part of your bill" : claim.extractionMethod === "local_ocr" ? "Charges read from your scan" : "No issues found in the checks we could run")}
       </h1>
       {(overview || summary) && <p className="mt-4 max-w-[63ch] text-lg leading-relaxed">{overview || summary}</p>}
+      {claim.extractionMethod === "local_ocr" && <p className="mt-3 text-sm leading-relaxed text-muted">
+        Read on this device. Check the scanned amounts and codes against your original before using the results.
+        {claim.lineItems.some((line) => !line.cptCode || !line.serviceDate) && " Some checks require a service code and date."}
+      </p>}
       {claim.extractionIncomplete?.isIncomplete && <p className="mt-3 text-sm leading-relaxed text-muted">We could only read part of this bill. The findings cover the charges we could read.</p>}
 
       {savings != null && (
@@ -263,7 +267,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <PacketExporter key={report.generatedAtIso} claim={claim} report={report} ai={ai} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} />
         <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Insurance policy clause (optional)</summary>
-          <p className="mb-3 text-muted">Choose a sample coverage rule only if it matches your plan.</p>
+          <p className="mb-3 text-muted">Choose a sample clause only if it reflects your plan, or paste an excerpt to use when you request online wording. The local audit matches the listed policy rules.</p>
           <fieldset className="space-y-2">
             <legend className="mb-1 font-medium">Sample coverage rules</legend>
             {samplePolicies.map((policy) => <label key={policy.id} className="flex items-start gap-2">
@@ -273,8 +277,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
             </label>)}
           </fieldset>
           <label htmlFor="policy-excerpt" className="mt-4 block font-medium">Coverage excerpt without personal details</label>
-          <p id="policy-excerpt-hint" className="mt-1 text-muted">A custom excerpt informs online letter wording when you request a suggestion. Local CARC denial checks require a matching coverage rule selected above.</p>
-          <textarea id="policy-excerpt" aria-describedby="policy-excerpt-hint" rows={3} maxLength={4000} value={excerpt} onChange={(event) => setExcerpt(event.target.value)}
+          <textarea id="policy-excerpt" rows={3} maxLength={4000} value={excerpt} onChange={(event) => setExcerpt(event.target.value)}
             className="mt-1 block w-full rounded-sm border border-rule bg-paper p-3" />
           {!excerptCheck.valid && <p role="status" className="mt-2 text-muted">{excerptCheck.reason}</p>}
           <button type="button" disabled={!excerptCheck.valid} className="mt-2 min-h-11 underline underline-offset-4 disabled:no-underline"

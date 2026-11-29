@@ -91,12 +91,10 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
     if (typeof window !== "undefined" && !appCheckBootstrapped) {
       const isLocalhost =
         window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-      const debugToken = process.env.NODE_ENV === "development" && isLocalhost
-        ? process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim()
-        : undefined;
+      const debugToken = process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim();
       const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim();
 
-      if (siteKey && debugToken) {
+      if (isLocalhost && debugToken) {
         (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
           debugToken === "true" ? true : debugToken;
         appCheckMode = "localhost_debug";

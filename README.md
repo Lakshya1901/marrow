@@ -1,5 +1,7 @@
 # Marrow
 
+[Try the live Marrow demo](https://marrow-web-1901.web.app/).
+
 Marrow helps people check an itemized medical bill and find a specific question to ask their provider or insurer.
 
 ## Try it locally
@@ -34,7 +36,7 @@ npm run check:compliance
 npm run build
 ```
 
-The [Chrome release plan](.kiro/specs/marrow-platform/tasks.md) tracks implementation, usability testing and submission readiness.
+Use the [Firebase setup guide](FIREBASE_SETUP.md) to register the web app, test both inference routes and deploy Marrow.
 
 ## #BuildHybridAI judge verification
 
@@ -46,9 +48,9 @@ The [Chrome release plan](.kiro/specs/marrow-platform/tasks.md) tracks implement
 
 1. Open **Try an example** for the combined statement, or choose a single-rule example under **More examples**. The file picker accepts `.edi` and `.x12` for local EDI review.
 2. On supported Chrome hardware, expand **How we checked**. If Nano is downloadable, choose **Prepare private device reader (Gemini Nano)**. Read the SDK-reported processing badge after a successful explanation. Check again on a browser without the device model to observe the cloud fallback.
-3. With the model ready, upload a synthetic photo or scanned PDF to exercise Feature A. On an unsupported device, the same upload offers a text-based alternative. The raw file stays local.
+3. With the model ready, upload a synthetic JPG, PNG, or scanned PDF to exercise Feature A. If Chrome’s model is unavailable or finds no charges, Marrow scans the image in your browser using English OCR. It scans up to three image pages per PDF and can read selectable text from mixed PDFs. The raw file stays local.
 4. Under **How we protect your details**, compare masked fields with their redaction tokens and inspect the exact serialized Feature B payload. Under **Take the next step → Other options**, request wording to exercise Feature C. Applied coverage terms have their own payload preview.
 5. In the Firebase console, enable AI Logic and App Check for the web app. Register the deployed domain with the reCAPTCHA Enterprise site key. For localhost, keep the reCAPTCHA site key configured and set and register an App Check debug token as documented in `.env.example`. Confirm App Check under **How we checked**.
 6. In Firebase Remote Config, publish the numeric parameter `cms_overcharge_multiplier` above 1. Marrow uses the published value when fetched and a local threshold otherwise. Disable network access to exercise the local audit, dated price snapshots and letter download. On-device extraction also requires the model to have been prepared.
 
-Firebase App Hosting uses the Blaze plan. Connect the project repository as a Next.js backend. Supply the public Firebase web app values and `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY` from `.env.example` with build-time availability alongside the threshold in `apphosting.yaml`. Register the live hostname with reCAPTCHA Enterprise and publish `cms_overcharge_multiplier` as a number in Firebase Remote Config. For local testing with `npm run dev`, set the debug flag to `true` in `.env.local`, register the browser-generated token for the web app, and reload. Keep the debug setting and any registered token out of deployment configuration. The MIT license applies to Marrow's source. Published rate snapshots retain their original source terms. [App Hosting setup](https://firebase.google.com/docs/app-hosting/get-started) · [Environment configuration](https://firebase.google.com/docs/app-hosting/configure)
+Firebase App Hosting uses the Blaze plan. For App Hosting, connect the project repository as a Next.js backend. Supply the public Firebase web app values from `.env.example` as build-time variables in the backend settings. Keep the App Check debug token local. The MIT license applies to Marrow's source. Published rate snapshots retain their original source terms. [App Hosting setup](https://firebase.google.com/docs/app-hosting/get-started) · [Environment configuration](https://firebase.google.com/docs/app-hosting/configure)
