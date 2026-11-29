@@ -1,0 +1,356 @@
+"use client";
+
+import { useEffect, useMemo, useState, type Ref } from "react";
+import type { FirebaseClientStatus } from "@/lib/firebase/client";
+import samplePolicies from "@/data/sample-policies.json";
+import { buildSanitizedCloudPayload, runFeatureBLineTriage, type NanoAvailabilityState } from "@/lib/ai/hybrid-router";
+import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRouteBPayload, validateSerializedOutboundPayload } from "@/lib/privacy/redactor";
+import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineItem, InferenceRouteSource } from "@/types/marrow";
+import { InferenceRouteBadge } from "./InferenceRouteBadge";
+import { PacketExporter } from "./PacketExporter";
+import { RedactionDiffViewer } from "./RedactionDiffViewer";
+
+const flagText: Record<AuditFlag["ruleId"], { title: string; question: string }> = {
+  RULE_1_DUPLICATE_CHARGE: { title: "A charge may appear twice", question: "Were both services performed, or was one entered twice?" },
+  RULE_2_BENCHMARK_SPIKE: { title: "A charge is higher than a published rate", question: "Can you explain how this charge was set and check whether a lower rate applies?" },
+  RULE_3_NCCI_UNBUNDLING: { title: "These charges may belong together", question: "Were these services supposed to be included in one charge?" },
+  RULE_4_ER_ACUITY_MISMATCH: { title: "The emergency room charge needs a closer look", question: "What services or decisions led to this level of emergency room charge?" },
+  RULE_5_WRONGFUL_DENIAL: { title: "An insurer declined a charge", question: "Why was this service denied, and what information would you need to review it again?" },
+};
+const priority: AuditFlag["ruleId"][] = [
+  "RULE_1_DUPLICATE_CHARGE", "RULE_3_NCCI_UNBUNDLING", "RULE_5_WRONGFUL_DENIAL", "RULE_2_BENCHMARK_SPIKE", "RULE_4_ER_ACUITY_MISMATCH",
+];
+
+function money(amount: number, currency: string) {
+  if (currency === "XXX" || !/^[A-Z]{3}$/.test(currency)) return `${(amount / 100).toFixed(2)} (currency unclear)`;
+  const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
+  return formatter.format(amount / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
+}
+
+function serviceDate(date: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }) : "";
+}
+
+function ChargeTable({ lines, currency, flaggedIds = [] }: {
+  lines: ClaimLineItem[];
+  currency: string;
+  flaggedIds?: string[];
+}) {
+  const includesShares = lines.some((line) => line.patientRespMinor != null);
+  return (
+    <table className="w-full table-fixed border-collapse text-left text-sm">
+      <thead className="border-b border-rule text-muted">
+        <tr>
+          <th scope="col" className="w-1/2 py-2 pr-3 font-medium">Charge</th>
+          <th scope="col" className="py-2 text-right font-medium">Billed</th>
+          {includesShares && <th scope="col" className="py-2 pl-2 text-right font-medium">Your share</th>}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-rule border-b border-rule">
+        {lines.map((line) => (
+          <tr key={line.id}>
+            <th scope="row" className="py-3 pr-3 font-normal">
+              <span className="block wrap-anywhere font-medium">{line.description || "Billed service"}</span>
+              <span className="text-xs text-muted">Line {line.lineNumber}{flaggedIds.includes(line.id) ? " · Possible repeat" : ""}</span>
+            </th>
+            <td className="py-3 text-right tabular-nums">{money(line.billedMinor, currency)}</td>
+            {includesShares && <td className="py-3 pl-2 text-right tabular-nums">{line.patientRespMinor == null ? "—" : money(line.patientRespMinor, currency)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ChargeBreakdown({ lines, currency }: { lines: ClaimLineItem[]; currency: string }) {
+  const maxCharge = lines.reduce((max, line) => Math.max(max, Math.abs(line.billedMinor)), 0);
+  const [showAll, setShowAll] = useState(false);
+  const visibleLines = showAll ? lines : lines.slice(0, 8);
+  return (
+    <figure className="mt-7 border-y border-rule py-5" aria-labelledby="charge-breakdown">
+      <figcaption id="charge-breakdown" className="text-lg font-medium">What makes up the bill</figcaption>
+      <p className="mt-1 text-sm text-muted">Billed amounts by line. Longer bars show larger amounts.</p>
+      <ol className="mt-4 space-y-3">
+        {visibleLines.map((line) => (
+          <li key={line.id}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-muted">{line.lineNumber}.</span>{line.description || "Billed service"}</span>
+              <span className="shrink-0 font-medium tabular-nums">{money(line.billedMinor, currency)}{line.billedMinor < 0 && " credit"}</span>
+            </div>
+            <div aria-hidden="true" className="mt-1.5 h-2 overflow-hidden rounded-sm bg-sheet">
+              <div className={`h-full rounded-sm ${line.billedMinor < 0 ? "bg-muted" : "bg-action"}`}
+                style={{ width: `${maxCharge ? Math.abs(line.billedMinor) / maxCharge * 100 : 0}%` }} />
+            </div>
+          </li>
+        ))}
+      </ol>
+      {lines.length > 8 && <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}
+        className="mt-3 min-h-11 text-sm font-medium underline underline-offset-4">
+        {showAll ? "Show fewer charges" : `Show all ${lines.length} charges in the chart`}
+      </button>}
+    </figure>
+  );
+}
+
+export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onPolicyChange }: {
+  claim: ClaimDocument;
+  report: AuditReport;
+  firebase: FirebaseClientStatus | null;
+  nano: { state: NanoAvailabilityState; percent: number; busy: boolean };
+  prepareReader: () => void;
+  scheduleNote: string;
+  onPolicyChange: (ids: string[], excerpt: string | undefined) => void;
+  source: InferenceRouteSource | null;
+  headingRef: Ref<HTMLHeadingElement>;
+}) {
+  const ai = firebase?.ai ?? null;
+  const [policyIds, setPolicyIds] = useState(claim.policyClauseIds);
+  const [excerpt, setExcerpt] = useState(claim.customPolicyClauseText ?? "");
+  const knownIdentifiers = [...Object.values(claim.patient ?? {}), claim.payer?.claimNumber, claim.facility.street, claim.id]
+    .filter((value): value is string => Boolean(value));
+  const excerptCheck = excerpt.trim() ? validatePolicyClauseForCloud(excerpt, knownIdentifiers) : { valid: true, reason: undefined };
+  const excerptIsApplied = (claim.customPolicyClauseText ?? "") === excerpt.trim();
+  const policyClauses = samplePolicies.filter((policy) => claim.policyClauseIds.includes(policy.id)).map((policy) => policy.clauseText);
+  if (claim.customPolicyClauseText?.trim()) policyClauses.push(claim.customPolicyClauseText.trim());
+  const diff = useMemo(() => redactClaimDocument(claim), [claim]);
+  const [triage, setTriage] = useState<{ report: AuditReport; result: AiTriageResult } | null>(null);
+  const onlineSummary = buildSanitizedCloudPayload(diff.redactedSummary, report);
+  const draftingSummary = buildSanitizedCloudPayload(diff.redactedSummary, report, { policyClauses });
+  const safeSummary = validatePreCloudRouteBPayload(diff.redactedSummary).valid && validateSerializedOutboundPayload(onlineSummary).valid;
+  const safeDraft = safeSummary && validateSerializedOutboundPayload(draftingSummary).valid;
+  const [copied, setCopied] = useState("");
+  const ranked = [...report.flags].sort((a, b) =>
+    Number(b.evidenceStatus === "confirmed_evidence") - Number(a.evidenceStatus === "confirmed_evidence") ||
+    priority.indexOf(a.ruleId) - priority.indexOf(b.ruleId),
+  );
+  const lead = ranked[0];
+  const relevant = claim.lineItems.filter((line) => lead?.affectedLineIds.includes(line.id));
+  const duplicate = lead?.ruleId === "RULE_1_DUPLICATE_CHARGE" ? relevant[0] : undefined;
+  const originalCharge = duplicate && claim.lineItems.find((line) =>
+    line.cptCode.trim().toUpperCase() === duplicate.cptCode.trim().toUpperCase() && line.serviceDate === duplicate.serviceDate,
+  );
+  const evidence = originalCharge ? [originalCharge, ...relevant] : relevant;
+  const comparison = report.lineComparisons.find((line) => lead?.affectedLineIds.includes(line.lineId))?.benchmark;
+  const denial = lead?.ruleId === "RULE_5_WRONGFUL_DENIAL";
+  const recipient = denial ? "your insurer" : "the billing office";
+  const finding = lead ? flagText[lead.ruleId] : null;
+  const date = duplicate ? serviceDate(duplicate.serviceDate) : "";
+  const isCombinedExample = claim.format === "sample" && claim.id === "sample-combined-review";
+  const overview = isCombinedExample
+    ? "A single statement covers a knee MRI, an emergency room visit with bloodwork, and a brain MRI. Start with the possible duplicate, then review the other findings."
+    : null;
+  const summary = duplicate
+    ? `The bill lists the same service ${evidence.length === 2 ? "twice" : `${evidence.length} times`}${date ? ` on ${date}` : ""}.`
+    : lead?.ruleId === "RULE_2_BENCHMARK_SPIKE" && comparison?.totalBenchmarkMinor != null && relevant[0]
+      ? `The billed charge is ${money(relevant[0].billedMinor, claim.currency)}. The published ${comparison.amountMeaning === "fee_range" ? "upper benchmark" : "benchmark"} is ${money(comparison.amountMeaning === "fee_range" ? comparison.rangeMaxMinor ?? comparison.totalBenchmarkMinor : comparison.totalBenchmarkMinor, claim.currency)}.`
+      : denial && lead?.evidenceStatus === "missing_evidence"
+        ? "The bill shows a denial. We need the policy terms to tell whether the plan should cover this charge."
+        : lead?.evidenceStatus === "missing_evidence"
+          ? "The bill doesn’t include enough detail to assess this charge."
+          : null;
+  const duplicateShare = duplicate && relevant.every((line) => line.patientRespMinor != null)
+    ? relevant.reduce((total, line) => total + (line.patientRespMinor ?? 0), 0)
+    : undefined;
+  const patientShare = claim.patientResponsibilityMinor;
+  const savings = duplicateShare != null && duplicateShare > 0 &&
+    relevant.every((line) => (line.patientRespMinor ?? -1) >= 0 && (line.patientRespMinor ?? 0) <= line.billedMinor) &&
+    (patientShare == null || duplicateShare <= patientShare) && claim.currency !== "XXX"
+    ? duplicateShare
+    : null;
+  const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
+  const question = isCombinedExample && duplicate
+    ? "I had one knee MRI. Can you check why it appears on lines 1 and 3, and confirm what I owe?"
+    : duplicate
+      ? `Can you check why the same service appears on lines ${evidence.map((line) => line.lineNumber).join(", ")} and confirm what I owe?`
+      : finding?.question ?? "Can you send me an itemized bill and explain the charges I’m responsible for?";
+  const remainingFindings = ranked.slice(1).filter((flag) =>
+    flag.ruleId !== lead?.ruleId || !flag.affectedLineIds.every((id) => lead.affectedLineIds.includes(id)),
+  );
+  const findingGroups = [...new Set(remainingFindings.map((flag) => flag.ruleId))];
+  const opening = duplicate ? [summary, question].join("\n\n") : question;
+
+  useEffect(() => {
+    if (!ai || report.flags.length === 0) return;
+    let current = true;
+    void runFeatureBLineTriage(ai, diff.redactedSummary, report).then((response) => {
+      if (current && response.ok && response.result) setTriage({ report, result: response.result });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [ai, diff, report]);
+
+  async function copyQuestion() {
+    try {
+      await navigator.clipboard.writeText(question);
+      setCopied("Question copied");
+    } catch {
+      setCopied("Select the question above to copy it.");
+    }
+  }
+
+  const visibleTriage = triage?.report === report ? triage.result : null;
+  const processingSource = visibleTriage?.inferenceSource ?? source ?? "deterministic";
+  return (
+    <section aria-label="Bill review">
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
+        <span>{claim.format === "sample" ? "Example bill" : "Your bill review"}</span>
+        {source && <InferenceRouteBadge source={source} />}
+      </div>
+      <h1 tabIndex={-1} ref={headingRef} className="marrow-heading max-w-[24ch] text-balance text-4xl leading-[1.08] sm:text-[3.5rem]">
+        {isCombinedExample ? claim.title : finding?.title ?? (claim.extractionIncomplete?.isIncomplete ? "We reviewed part of your bill" : "No issues found in the checks we could run")}
+      </h1>
+      {(overview || summary) && <p className="mt-4 max-w-[63ch] text-lg leading-relaxed">{overview || summary}</p>}
+      {claim.extractionIncomplete?.isIncomplete && <p className="mt-3 text-sm leading-relaxed text-muted">We could only read part of this bill. The findings cover the charges we could read.</p>}
+
+      {savings != null && (
+        <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
+          <figcaption>
+            <p className="text-sm font-semibold">Potential savings</p>
+            <p id="potential-savings" className="marrow-heading mt-1 text-5xl tabular-nums sm:text-6xl">{money(savings, claim.currency)}</p>
+            <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
+              This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge.
+            </p>
+          </figcaption>
+          {savingsPercent != null && patientShare != null && (
+            <div className="mt-5 border-t border-rule pt-4">
+              <p className="text-sm font-medium">How it fits into your {money(patientShare, claim.currency)} share</p>
+              <div className="my-3 flex h-3 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
+                <span className="bg-action" style={{ width: `${savingsPercent}%` }} />
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted sm:text-sm">
+                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Possible duplicate · {money(savings, claim.currency)}</span>
+                <span><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Rest of your share · {money(patientShare - savings, claim.currency)}</span>
+              </div>
+            </div>
+          )}
+        </figure>
+      )}
+      {duplicate && savings == null && duplicateShare !== 0 && <p className="mt-5 text-sm text-muted">The possible duplicate is worth checking. We don’t have enough information to estimate how much your balance could change.</p>}
+
+      <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
+        <div>
+          <dt className="text-sm text-muted">{claim.extractionIncomplete?.isIncomplete ? "Charges we could read" : "Total billed"}</dt>
+          <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(report.totalBilledMinor, claim.currency)}</dd>
+        </div>
+        {claim.patientResponsibilityMinor != null && <div>
+          <dt className="text-sm text-muted">Your share on the bill</dt>
+          <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(claim.patientResponsibilityMinor, claim.currency)}</dd>
+        </div>}
+      </dl>
+
+      <div className={evidence.length ? "grid items-start gap-7 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "max-w-xl"}>
+        {evidence.length > 0 && (
+          <section aria-labelledby="review-charges">
+            <h2 id="review-charges" className="mb-2 text-lg font-medium">{duplicate ? "The matching charges" : "Charges to ask about"}</h2>
+            {isCombinedExample && duplicate && <p className="mb-2 text-sm text-muted">Both charges list {date} as the date of care.</p>}
+            <ChargeTable lines={evidence} currency={claim.currency} flaggedIds={duplicate ? lead?.affectedLineIds : undefined} />
+          </section>
+        )}
+        <section className="bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
+          <h2 id="review-action" className="text-base font-semibold">What to ask {recipient}</h2>
+          <p className="mt-3 leading-relaxed">{question}</p>
+          <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
+            Start resolving this bill
+          </a>
+          <button type="button" onClick={() => void copyQuestion()} className="ml-3 min-h-11 text-sm font-medium underline underline-offset-4">
+            Copy my question
+          </button>
+          <span role="status" className="ml-3 text-sm text-muted">{copied}</span>
+        </section>
+      </div>
+
+      <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
+        <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
+        <PacketExporter key={report.generatedAtIso} claim={claim} report={report} ai={ai} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} />
+        <details className="mt-3 text-sm">
+          <summary className="w-fit cursor-pointer py-2 font-medium">Insurance policy clause (optional)</summary>
+          <p className="mb-3 text-muted">Choose a sample coverage rule only if it matches your plan.</p>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 font-medium">Sample coverage rules</legend>
+            {samplePolicies.map((policy) => <label key={policy.id} className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1 accent-action" checked={policyIds.includes(policy.id)}
+                onChange={(event) => setPolicyIds(event.target.checked ? [...policyIds, policy.id] : policyIds.filter((id) => id !== policy.id))} />
+              {policy.title}
+            </label>)}
+          </fieldset>
+          <label htmlFor="policy-excerpt" className="mt-4 block font-medium">Coverage excerpt without personal details</label>
+          <p id="policy-excerpt-hint" className="mt-1 text-muted">A custom excerpt informs online letter wording when you request a suggestion. Local CARC denial checks require a matching coverage rule selected above.</p>
+          <textarea id="policy-excerpt" aria-describedby="policy-excerpt-hint" rows={3} maxLength={4000} value={excerpt} onChange={(event) => setExcerpt(event.target.value)}
+            className="mt-1 block w-full rounded-sm border border-rule bg-paper p-3" />
+          {!excerptCheck.valid && <p role="status" className="mt-2 text-muted">{excerptCheck.reason}</p>}
+          <button type="button" disabled={!excerptCheck.valid} className="mt-2 min-h-11 underline underline-offset-4 disabled:no-underline"
+            onClick={() => onPolicyChange(policyIds, excerpt.trim() || undefined)}>Apply coverage terms</button>
+          {excerptIsApplied && policyIds.length === claim.policyClauseIds.length && policyIds.every((id) => claim.policyClauseIds.includes(id)) &&
+            (policyIds.length > 0 || excerpt.trim()) && <p role="status" className="text-muted">Coverage terms applied.</p>}
+        </details>
+      </section>
+      <details className="mt-4 border-t border-rule pt-3">
+        <summary className="cursor-pointer py-2 font-medium">View all charges ({claim.lineItems.length})</summary>
+        <ChargeTable lines={claim.lineItems} currency={claim.currency} flaggedIds={duplicate ? lead?.affectedLineIds : undefined} />
+      </details>
+      {findingGroups.length > 0 && <details open={isCombinedExample || undefined} className="mt-3 border-t border-rule pt-3">
+        <summary className="cursor-pointer py-2 font-medium">Other things to check ({findingGroups.length})</summary>
+        <ul className="divide-y divide-rule text-sm">{findingGroups.map((ruleId) => {
+          const lineNumbers = claim.lineItems
+            .filter((line) => remainingFindings.some((flag) => flag.ruleId === ruleId && flag.affectedLineIds.includes(line.id)))
+            .map((line) => line.lineNumber);
+          return <li key={ruleId} className="py-3">
+            <strong>{flagText[ruleId].title}</strong>
+            {lineNumbers.length > 0 && <span className="ml-2 text-muted">{lineNumbers.length === 1 ? "Line" : "Lines"} {lineNumbers.join(", ")}</span>}
+            <p className="mt-1 text-muted">{flagText[ruleId].question}</p>
+          </li>;
+        })}</ul>
+      </details>}
+      <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />
+      <details className="mt-3 pt-2">
+        <summary className="cursor-pointer py-2 font-medium">How we checked</summary>
+        <dl className="my-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+          <div><dt className="font-medium">Processing</dt><dd><InferenceRouteBadge source={processingSource} /></dd></div>
+          <div><dt className="font-medium">App Check</dt><dd className="text-muted">{firebase?.appCheckActive ? (firebase.appCheckMode === "localhost_debug" ? "active · localhost_debug" : "active · reCAPTCHA Enterprise") : "unconfigured"}</dd></div>
+          <div><dt className="font-medium">Price flag threshold</dt><dd className="text-muted">{report.multiplierThreshold}× · {firebase?.remoteConfigLoaded ? "Remote Config" : "Local default"}</dd></div>
+          <div><dt className="font-medium">Chrome Gemini Nano</dt><dd className="text-muted">{nano.state}{nano.busy && ` · ${nano.percent}%`}</dd></div>
+        </dl>
+        {(nano.state === "downloadable" || nano.state === "downloading" || nano.busy) &&
+          <button type="button" disabled={nano.busy} onClick={prepareReader}
+            className="min-h-11 text-sm font-medium underline underline-offset-4 disabled:no-underline">Prepare private device reader (Gemini Nano)</button>}
+        {nano.busy && <p role="status" className="text-sm text-muted">Preparing private reader · {nano.percent}%</p>}
+        {scheduleNote && <p className="my-2 text-sm text-muted">{scheduleNote}</p>}
+        <p className="my-2 text-sm leading-relaxed text-muted">
+          {report.benchmarkedLineCount ? `We found a published rate for ${report.benchmarkedLineCount} of ${claim.lineItems.length} charges.` : "We couldn’t find a comparable published rate for these charges."}
+        </p>
+        {report.lineComparisons.some((line) => line.benchmark.matched) && (
+          <ul className="divide-y divide-rule text-sm">
+            {report.lineComparisons.filter((line) => line.benchmark.matched).map((line) => (
+              <li key={line.lineId} className="py-2">Line {line.lineNumber} · {line.benchmark.amountMeaning === "fee_range" ? "Upper benchmark" : "Published rate"} {money(line.benchmark.totalBenchmarkMinor ?? 0, claim.currency)}</li>
+            ))}
+          </ul>
+        )}
+        {report.scheduleProvenance.map((entry) => <p key={entry.releaseId} className="my-2 text-sm text-muted">
+          <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className="text-action underline">{entry.scheduleName}</a> · {entry.releaseId} · {entry.effectivePeriod}{entry.isBundledSnapshot ? " · Saved release" : ""}
+        </p>)}
+        {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
+        <details className="my-3">
+          <summary className="cursor-pointer py-2 text-sm text-action">Technical details</summary>
+          <p className="py-2 text-sm text-muted">Billing review score {report.riskScore}/100</p>
+          <ul className="space-y-2 text-sm text-muted">{report.flags.map((flag) => <li key={flag.id}>
+            {claim.lineItems.filter((line) => flag.affectedLineIds.includes(line.id)).map((line) => `Line ${line.lineNumber}`).join(", ")} — {flag.forensicSummary}
+          </li>)}</ul>
+        </details>
+      </details>
+      <details className="mt-3 border-t border-rule pt-3">
+        <summary className="cursor-pointer py-2 font-medium text-ink">How we protect your details</summary>
+        <p className="my-3 text-sm text-muted">Your bill stays on this device. Online requests use billing codes, amounts and findings with personal details removed.</p>
+        <RedactionDiffViewer diff={diff} />
+        <details className="my-3 text-sm">
+          <summary className="w-fit cursor-pointer py-2 font-medium">Inspect exact online summary</summary>
+          {safeSummary ? <pre className="max-h-64 overflow-auto border border-rule bg-sheet p-3 text-xs">{onlineSummary}</pre>
+            : <p className="text-muted">The privacy check blocked this summary. No explanation request is sent.</p>}
+          {policyClauses.length > 0 && <details className="mt-2">
+            <summary className="w-fit cursor-pointer py-2 font-medium">Inspect wording request with coverage terms</summary>
+            {safeDraft ? <pre className="max-h-64 overflow-auto border border-rule bg-sheet p-3 text-xs">{draftingSummary}</pre>
+              : <p className="text-muted">The privacy check blocked the wording request.</p>}
+          </details>}
+        </details>
+      </details>
+    </section>
+  );
+}

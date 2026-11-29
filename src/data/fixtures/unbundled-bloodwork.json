@@ -1,0 +1,103 @@
+{
+  "id": "sample-unbundled-bloodwork",
+  "title": "Sample 2: Unbundled Metabolic Bloodwork",
+  "currency": "USD",
+  "serviceDateStart": "2026-05-03",
+  "serviceDateEnd": "2026-05-03",
+  "facility": {
+    "name": "Northside Clinical Diagnostics (Synthetic)",
+    "street": "1200 Harbor Labs Way",
+    "city": "Seattle",
+    "regionOrState": "WA",
+    "postalCode": "98101",
+    "countryCode": "US"
+  },
+  "patient": {
+    "fullName": "Morgan Patel",
+    "dateOfBirth": "1977-11-02",
+    "phone": "(555) 017-3390",
+    "email": "morgan.patel@example.org",
+    "streetAddress": "89 Pinehurst Lane, Seattle, WA 98101",
+    "memberId": "MBR-SYNTH-77120",
+    "policyId": "POL-SYNTH-3104",
+    "accountNumber": "ACCT-LAB-7710"
+  },
+  "payer": {
+    "name": "Cascadia Mutual Plan (Synthetic)",
+    "claimNumber": "CLM-SYNTH-2026-02"
+  },
+  "diagnosisCodes": ["E11.9", "R53.83"],
+  "policyClauseIds": ["policy-preventive-lab-coverage"],
+  "lineItems": [
+    {
+      "id": "lab-line-1",
+      "lineNumber": 1,
+      "cptCode": "80053",
+      "description": "Comprehensive metabolic panel (CMP)",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 4800,
+      "serviceDate": "2026-05-03",
+      "setting": "laboratory",
+      "diagnosisCodes": ["E11.9"],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "lab-line-2",
+      "lineNumber": 2,
+      "cptCode": "82310",
+      "description": "Assay of calcium, total",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 4500,
+      "serviceDate": "2026-05-03",
+      "setting": "laboratory",
+      "diagnosisCodes": ["E11.9"],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "lab-line-3",
+      "lineNumber": 3,
+      "cptCode": "84132",
+      "description": "Assay of serum potassium",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 4200,
+      "serviceDate": "2026-05-03",
+      "setting": "laboratory",
+      "diagnosisCodes": ["E11.9"],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "lab-line-4",
+      "lineNumber": 4,
+      "cptCode": "85025",
+      "description": "Complete blood count (CBC) with automated differential",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 3800,
+      "serviceDate": "2026-05-03",
+      "setting": "laboratory",
+      "diagnosisCodes": ["R53.83"],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "lab-line-5",
+      "lineNumber": 5,
+      "cptCode": "85027",
+      "description": "Complete blood count (CBC), automated without differential",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 3200,
+      "serviceDate": "2026-05-03",
+      "setting": "laboratory",
+      "diagnosisCodes": ["R53.83"],
+      "carcCodes": [],
+      "rarcCodes": []
+    }
+  ]
+}

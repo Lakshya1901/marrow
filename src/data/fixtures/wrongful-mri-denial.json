@@ -1,0 +1,69 @@
+{
+  "id": "sample-wrongful-mri-denial",
+  "title": "Sample 4: Wrongful MRI Denial",
+  "currency": "USD",
+  "serviceDateStart": "2026-08-07",
+  "serviceDateEnd": "2026-08-07",
+  "patientResponsibilityMinor": 345000,
+  "facility": {
+    "name": "Beacon Neuro Imaging & ED (Synthetic)",
+    "street": "850 Beacon Street",
+    "city": "Boston",
+    "regionOrState": "MA",
+    "postalCode": "02215",
+    "countryCode": "US"
+  },
+  "patient": {
+    "fullName": "Avery Brooks",
+    "dateOfBirth": "1982-09-21",
+    "phone": "(555) 018-4411",
+    "email": "avery.brooks@example.com",
+    "streetAddress": "142 Commonwealth Ave, Boston, MA 02116",
+    "memberId": "MBR-SYNTH-60114",
+    "policyId": "POL-SYNTH-4490",
+    "accountNumber": "ACCT-MRI-8821"
+  },
+  "payer": {
+    "name": "Bay State Benefit Assurance (Synthetic)",
+    "claimNumber": "CLM-SYNTH-2026-04"
+  },
+  "diagnosisCodes": ["R51.9", "G43.909"],
+  "policyClauseIds": [
+    "policy-diagnostic-imaging-necessity",
+    "policy-prior-auth-emergency-exception"
+  ],
+  "lineItems": [
+    {
+      "id": "mri-line-1",
+      "lineNumber": 1,
+      "cptCode": "70553",
+      "description": "MRI brain stem without and with contrast",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 345000,
+      "paidMinor": 0,
+      "patientRespMinor": 345000,
+      "serviceDate": "2026-08-07",
+      "setting": "facility",
+      "diagnosisCodes": ["R51.9", "G43.909"],
+      "carcCodes": ["CO-50"],
+      "rarcCodes": ["N115"]
+    },
+    {
+      "id": "mri-line-2",
+      "lineNumber": 2,
+      "cptCode": "99284",
+      "description": "Emergency dept visit moderate MDM",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 98000,
+      "paidMinor": 0,
+      "patientRespMinor": 98000,
+      "serviceDate": "2026-08-07",
+      "setting": "facility",
+      "diagnosisCodes": ["R51.9"],
+      "carcCodes": ["CO-197"],
+      "rarcCodes": []
+    }
+  ]
+}

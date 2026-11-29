@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f3ea;
+  --color-sheet: #eee6d6;
+  --color-ink: #30271e;
+  --color-muted: #655747;
+  --color-rule: #cbbca8;
+  --color-action: #443426;
+  --color-action-hover: #2b2118;
+}
+
+html {
+  color-scheme: light;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.marrow-heading {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.033em;
+}
+
+::selection {
+  background: #e3d4ba;
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid #795c39;
+  outline-offset: 3px;
+}
+
+.marrow-select {
+  appearance: none;
+  height: 2.75rem;
+  padding: 0 2.25rem 0 0.75rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 0.25rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  line-height: normal;
+}
+
+#letter-recipient {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 2.75rem;
+}
+
+.marrow-select-icon {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

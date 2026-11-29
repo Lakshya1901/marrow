@@ -1,0 +1,200 @@
+[
+  {
+    "column1": "80053",
+    "column2": "82310",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Assay of calcium, total",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Total calcium (82310) is an included analyte within Comprehensive Metabolic Panel (80053) and cannot be unbundled on the same date of service without a valid distinct-service modifier.",
+    "source": "CMS Medicare NCCI PTP Edits (Practitioner & Outpatient)"
+  },
+  {
+    "column1": "80053",
+    "column2": "84132",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Assay of potassium, serum",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Serum potassium (84132) is a bundled component of Comprehensive Metabolic Panel (80053) and should not be billed separately on the same date.",
+    "source": "CMS Medicare NCCI PTP Edits (Practitioner & Outpatient)"
+  },
+  {
+    "column1": "80053",
+    "column2": "84295",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Assay of sodium, serum",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Serum sodium (84295) is a component analyte of Comprehensive Metabolic Panel (80053).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80053",
+    "column2": "82565",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Assay of creatinine",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Serum creatinine (82565) is an included component of Comprehensive Metabolic Panel (80053).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80053",
+    "column2": "82947",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Glucose, quantitative blood",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Quantitative blood glucose (82947) is included within Comprehensive Metabolic Panel (80053).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80053",
+    "column2": "80048",
+    "column1Description": "Comprehensive metabolic panel (CMP)",
+    "column2Description": "Basic metabolic panel (BMP)",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "All eight analytes in Basic Metabolic Panel (80048) are already encompassed by Comprehensive Metabolic Panel (80053).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80048",
+    "column2": "82310",
+    "column1Description": "Basic metabolic panel (BMP)",
+    "column2Description": "Assay of calcium, total",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Total calcium (82310) is an included component of Basic Metabolic Panel (80048).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80048",
+    "column2": "84132",
+    "column1Description": "Basic metabolic panel (BMP)",
+    "column2Description": "Assay of potassium, serum",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Serum potassium (84132) is an included component of Basic Metabolic Panel (80048).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "85025",
+    "column2": "85027",
+    "column1Description": "Complete blood count (CBC) with automated differential",
+    "column2Description": "Complete blood count (CBC), automated without differential",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Automated hemogram without differential (85027) is a subset of CBC with automated differential (85025).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80061",
+    "column2": "82465",
+    "column1Description": "Lipid panel",
+    "column2Description": "Cholesterol, serum or whole blood, total",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Total cholesterol (82465) is a bundled component of Lipid Panel (80061).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "80061",
+    "column2": "84478",
+    "column1Description": "Lipid panel",
+    "column2Description": "Triglycerides",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Triglycerides assay (84478) is a bundled component of Lipid Panel (80061).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "70553",
+    "column2": "70551",
+    "column1Description": "MRI brain without contrast followed by with contrast",
+    "column2Description": "MRI brain without contrast",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Single-phase non-contrast Brain MRI (70551) is integral to combined without-and-with contrast Brain MRI (70553).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "70553",
+    "column2": "70552",
+    "column1Description": "MRI brain without contrast followed by with contrast",
+    "column2Description": "MRI brain with contrast",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Contrast-only Brain MRI (70552) is integral to combined without-and-with contrast Brain MRI (70553).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "74178",
+    "column2": "74176",
+    "column1Description": "CT abdomen and pelvis without and with contrast",
+    "column2Description": "CT abdomen and pelvis without contrast",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Unenhanced CT abdomen/pelvis (74176) is bundled into combined CT abdomen/pelvis without and with contrast (74178).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "93000",
+    "column2": "93005",
+    "column1Description": "Electrocardiogram, routine ECG with at least 12 leads; with interpretation and report",
+    "column2Description": "Electrocardiogram, routine ECG; tracing only, without interpretation and report",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "0",
+    "rationale": "Tracing-only ECG (93005) cannot be reported alongside global ECG with tracing and interpretation (93000).",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "45380",
+    "column2": "45378",
+    "column1Description": "Colonoscopy, flexible; with biopsy, single or multiple",
+    "column2Description": "Colonoscopy, flexible; diagnostic",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Diagnostic colonoscopy (45378) is included in surgical colonoscopy with biopsy (45380) during the same endoscopic session.",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "12002",
+    "column2": "12001",
+    "column1Description": "Simple repair of superficial wounds; 2.6 cm to 7.5 cm",
+    "column2Description": "Simple repair of superficial wounds; 2.5 cm or less",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "1",
+    "rationale": "Lesser wound repair length code is bundled when wounds in the same anatomic classification are summed under the larger repair code.",
+    "source": "CMS Medicare NCCI PTP Edits"
+  },
+  {
+    "column1": "99285",
+    "column2": "99284",
+    "column1Description": "Emergency department visit, high severity",
+    "column2Description": "Emergency department visit, moderate severity",
+    "effectiveDate": "2024-01-01",
+    "deletionDate": null,
+    "modifierIndicator": "0",
+    "rationale": "Two emergency department E/M visit levels cannot be reported concurrently for the same encounter.",
+    "source": "CMS Medicare NCCI PTP Edits"
+  }
+]

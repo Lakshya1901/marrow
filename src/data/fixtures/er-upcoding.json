@@ -1,0 +1,61 @@
+{
+  "id": "sample-er-upcoding",
+  "title": "Sample 1: ER Level-5 Upcoding",
+  "currency": "USD",
+  "serviceDateStart": "2026-04-12",
+  "serviceDateEnd": "2026-04-12",
+  "facility": {
+    "name": "Mercy Civic Emergency Center (Synthetic)",
+    "street": "400 Oakridge Medical Pkwy",
+    "city": "Columbus",
+    "regionOrState": "OH",
+    "postalCode": "43215",
+    "countryCode": "US"
+  },
+  "patient": {
+    "fullName": "Jordan Taylor",
+    "dateOfBirth": "1989-07-14",
+    "phone": "(555) 014-8821",
+    "email": "jordan.taylor@example.com",
+    "streetAddress": "742 Evergreen Terrace, Columbus, OH 43215",
+    "memberId": "MBR-SYNTH-44019",
+    "policyId": "POL-SYNTH-8820",
+    "accountNumber": "ACCT-ER-10492"
+  },
+  "payer": {
+    "name": "Civic Health Plan (Synthetic)",
+    "claimNumber": "CLM-SYNTH-2026-01"
+  },
+  "diagnosisCodes": ["J06.9"],
+  "policyClauseIds": ["policy-er-prudent-layperson"],
+  "lineItems": [
+    {
+      "id": "er-line-1",
+      "lineNumber": 1,
+      "cptCode": "99285",
+      "description": "Emergency dept visit high MDM (Level 5)",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 215000,
+      "serviceDate": "2026-04-12",
+      "setting": "facility",
+      "diagnosisCodes": ["J06.9"],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "er-line-2",
+      "lineNumber": 2,
+      "cptCode": "71046",
+      "description": "Chest X-ray exam, 2 views",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 42000,
+      "serviceDate": "2026-04-12",
+      "setting": "facility",
+      "diagnosisCodes": ["J06.9"],
+      "carcCodes": [],
+      "rarcCodes": []
+    }
+  ]
+}

@@ -1,0 +1,337 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { ChevronDown } from "lucide-react";
+import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
+import { AUDIT_DISCLAIMER, runDeterministicAudit } from "@/lib/audit/engine";
+import {
+  checkOnDeviceNanoAvailability,
+  prepareOnDeviceGeminiNano,
+  runFeatureAOnDeviceExtraction,
+  type NanoAvailabilityState,
+} from "@/lib/ai/hybrid-router";
+import { initializeMarrowFirebase, type FirebaseClientStatus } from "@/lib/firebase/client";
+import { parseClaimContent } from "@/lib/parsers";
+import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
+import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
+import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
+import type { ClaimDocument, InferenceRouteSource, PricingScheduleSnapshot } from "@/types/marrow";
+import { BillReview } from "./BillReview";
+import { CountryPicker } from "./CountryPicker";
+
+type PendingReading = {
+  input: Parameters<typeof runFeatureAOnDeviceExtraction>[1];
+  omittedPages: number;
+};
+
+export function ForensicDashboard() {
+  const [firebase, setFirebase] = useState<FirebaseClientStatus | null>(null);
+  const [nano, setNano] = useState<{ state: NanoAvailabilityState; percent: number; busy: boolean }>({ state: "checking", percent: 0, busy: false });
+  const [scheduleNote, setScheduleNote] = useState("");
+  const [claim, setClaim] = useState<ClaimDocument | null>(null);
+  const [schedules, setSchedules] = useState<PricingScheduleSnapshot[]>([]);
+  const [source, setSource] = useState<InferenceRouteSource | null>(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingReading | null>(null);
+  const [showCountry, setShowCountry] = useState(false);
+  const [skipScheme, setSkipScheme] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const countryButton = useRef<HTMLButtonElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const request = useRef(0);
+
+  const scheduleRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    let current = true;
+    void initializeMarrowFirebase().then((value) => { if (current) setFirebase(value); });
+    void checkOnDeviceNanoAvailability().then((state) => { if (current) setNano({ state, percent: 0, busy: false }); });
+    return () => { current = false; scheduleRequest.current?.abort(); };
+  }, []);
+
+  const country = claim?.countryCode ?? null;
+  const claimId = claim?.id;
+  useEffect(() => {
+    if (!country || !claimId) return;
+    const controller = new AbortController();
+    scheduleRequest.current = controller;
+    void refreshSchedulesForCountryOnline(country, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setScheduleNote(result.message);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [country, claimId]);
+
+  useEffect(() => {
+    if (claimId) reviewHeading.current?.focus();
+  }, [claimId]);
+
+  const compatibleSchedules = useMemo(() => schedules.filter((schedule) => schedule.countryCode === country), [country, schedules]);
+  const scheme = compatibleSchedules.find((schedule) =>
+    schedule.requiresSchemeDetail && schedule.currency === claim?.currency &&
+    claim.lineItems.some((line) => schedule.rates.some((rate) =>
+      rate.code === line.cptCode && line.serviceDate >= rate.effectiveStart && line.serviceDate <= rate.effectiveEnd)),
+  )?.requiresSchemeDetail;
+  const region = claim?.facility.regionOrState?.trim().toUpperCase();
+  const inferredScheme = country === "CA" && region && region !== "ON" && region !== "ONTARIO"
+    ? scheme?.options[1]
+    : undefined;
+  const selectedScheme = claim?.requiresSchemeDetail?.selectedValue ?? inferredScheme;
+  const reviewClaim = useMemo(() => {
+    if (!claim || !country || !scheme || !selectedScheme) return claim;
+    return { ...claim, requiresSchemeDetail: { ...scheme, countryCode: country, selectedValue: selectedScheme } };
+  }, [claim, country, scheme, selectedScheme]);
+
+  const report = useMemo(() => reviewClaim ? runDeterministicAudit(reviewClaim, {
+    schedules: compatibleSchedules,
+    multiplierThreshold: firebase?.cmsOverchargeMultiplier,
+  }) : null, [reviewClaim, compatibleSchedules, firebase?.cmsOverchargeMultiplier]);
+
+  function begin() {
+    request.current += 1;
+    scheduleRequest.current?.abort();
+    setScheduleNote("");
+    setNano((reader) => ({ ...reader, busy: false }));
+    setClaim(null);
+    setSource(null);
+    setShowCountry(false);
+    setSkipScheme(false);
+    setPending(null);
+    setStatus("");
+    setBusy(false);
+    return request.current;
+  }
+
+  function openClaim(next: ClaimDocument, nextSource: InferenceRouteSource | null = null) {
+    setSchedules(getBundledSchedulesForCountry(next.countryCode ?? ""));
+    setClaim({ ...next, customPolicyClauseText: undefined });
+    setSource(nextSource);
+    setStatus("");
+  }
+
+  function openExample(example = buildCombinedExample) {
+    begin();
+    openClaim(example());
+  }
+
+  async function readPrivately(reading: PendingReading, token: number) {
+    const service = firebase ?? await initializeMarrowFirebase();
+    const availability = await checkOnDeviceNanoAvailability();
+    if (request.current !== token) return;
+    setNano({ state: availability, percent: 0, busy: false });
+    if (service.ai && (availability === "downloadable" || availability === "downloading")) {
+      setPending(reading);
+      setStatus("This bill needs a one-time download so Chrome can read it privately.");
+      return;
+    }
+    if (!service.ai || availability !== "available") {
+      setStatus("Private reading is unavailable here. Try a PDF with selectable text or open the example.");
+      return;
+    }
+    const result = await runFeatureAOnDeviceExtraction(service.ai, reading.input);
+    if (request.current !== token) return;
+    if (!result.ok || !result.claim?.lineItems.length) {
+      setStatus("We couldn’t read the charges. Try a clearer photo or an itemized PDF.");
+      return;
+    }
+    if (reading.omittedPages) {
+      result.claim.extractionIncomplete = {
+        isIncomplete: true,
+        reason: "Some pages could not be read.",
+        omittedPagesOrLines: reading.omittedPages + (result.claim.extractionIncomplete?.omittedPagesOrLines ?? 0),
+      };
+    }
+    openClaim(result.claim, result.inferenceSource);
+  }
+
+  async function enableReading(reading?: PendingReading) {
+    const token = ++request.current;
+    setNano((reader) => ({ ...reader, busy: true }));
+    if (reading) {
+      setBusy(true);
+      setPending(null);
+      setStatus("Preparing private reading…");
+    }
+    try {
+      const ready = await prepareOnDeviceGeminiNano((percent, state) => {
+        if (request.current !== token) return;
+        setNano({ state, percent, busy: true });
+        if (reading && state === "downloading") setStatus(`Downloading the private reader… ${percent}%`);
+      });
+      if (request.current !== token) return;
+      setNano((reader) => ({ ...reader, state: ready.state, busy: false }));
+      if (reading && ready.state === "available") {
+        setStatus("Reading your bill on this device…");
+        await readPrivately(reading, token);
+      } else if (reading) {
+        setStatus("The private reader didn’t start. Try a PDF with selectable text or open the example.");
+      }
+    } catch {
+      if (request.current === token) {
+        if (reading) setStatus("The private reader didn’t start. Try a PDF with selectable text.");
+        setNano((reader) => ({ ...reader, busy: false }));
+      }
+    } finally {
+      if (request.current === token && reading) setBusy(false);
+    }
+  }
+
+  async function ingest(file: File) {
+    const token = begin();
+    setStatus("Reading your bill on this device…");
+    setBusy(true);
+    try {
+      const filename = file.name;
+      const lower = filename.toLowerCase();
+      const reading: PendingReading = { input: { filename }, omittedPages: 0 };
+      let parsed: ClaimDocument | undefined;
+      if (/\.(json|txt|edi|x12)$/.test(lower)) {
+        const content = await file.text();
+        parsed = parseClaimContent(content, { filename, title: filename });
+        if (lower.endsWith(".txt")) reading.input.rawText = content;
+      } else if (lower.endsWith(".pdf") || file.type === "application/pdf") {
+        const pdf = await extractPdfLocallyInBrowser(file);
+        reading.omittedPages = pdf.omittedPages;
+        if (pdf.isScannedFallback) {
+          reading.input.inlineImages = pdf.pageImagesBase64;
+        } else {
+          reading.input.rawText = pdf.extractedText;
+          parsed = parseClaimContent(pdf.extractedText, { filename: `${filename}.txt`, title: filename });
+        }
+      } else if (/\.(png|jpe?g)$/.test(lower) || /image\/(png|jpeg)/.test(file.type)) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+        reading.input.inlineImages = [{
+          mimeType: lower.endsWith(".png") || file.type === "image/png" ? "image/png" : "image/jpeg",
+          dataBase64: dataUrl.split(",")[1],
+        }];
+      } else {
+        if (request.current === token) setStatus("Choose a PDF or a JPG or PNG photo of your bill.");
+        return;
+      }
+      if (request.current !== token) return;
+      if (parsed?.lineItems.length) {
+        if (reading.omittedPages) parsed.extractionIncomplete = {
+          isIncomplete: true, reason: "Some pages could not be read.", omittedPagesOrLines: reading.omittedPages,
+        };
+        openClaim(parsed);
+      } else if (reading.input.rawText || reading.input.inlineImages?.length) {
+        await readPrivately(reading, token);
+      } else {
+        setStatus("We couldn’t find itemized charges. Try an itemized bill from your provider.");
+      }
+    } catch {
+      if (request.current === token) setStatus("We couldn’t open that bill. Try another file or open the example.");
+    } finally {
+      if (request.current === token) setBusy(false);
+    }
+  }
+
+  function closeCountryPicker() {
+    setShowCountry(false);
+    countryButton.current?.focus();
+  }
+
+  const countryName = country ? findCountryByCodeOrAlias(country)?.name : null;
+  const countryMightHelp = !country && Boolean(claim?.lineItems.some((line) => line.cptCode));
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 sm:px-10"
+      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+      onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void ingest(file); }}>
+      <header className="flex min-h-20 items-center justify-between gap-4 border-b border-rule">
+        <button type="button" onClick={begin} className="flex min-h-11 items-center text-lg font-semibold tracking-tight">
+          Marrow
+        </button>
+        {claim && <div className="flex flex-wrap justify-end gap-x-4 text-sm font-medium text-action">
+          <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
+          <button type="button" onClick={() => fileInput.current?.click()} className="min-h-11 underline underline-offset-4">Upload file</button>
+        </div>}
+      </header>
+      <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
+        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />
+      {!claim && (
+        <section className="flex-1 pb-12 pt-8 sm:pt-14">
+          <div className="grid gap-7 bg-sheet px-6 py-8 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-center sm:px-9 sm:py-12">
+            <div>
+              <h1 className="marrow-heading max-w-[15ch] text-balance text-[2.75rem] leading-[1.04] sm:text-6xl">
+                Something on your medical bill look wrong?
+              </h1>
+              <p className="mt-4 max-w-[39ch] text-base leading-relaxed text-muted">
+                Find charges worth asking about and get a question you can use when you call.
+              </p>
+            </div>
+            <div className="flex flex-col items-start gap-2 border-t border-rule pt-5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+              <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="min-h-11 w-full rounded-sm bg-action px-4 font-medium text-paper hover:bg-action-hover disabled:opacity-60">
+                Check my bill
+              </button>
+              <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium underline decoration-rule underline-offset-4 hover:decoration-current">
+                Try an example
+              </button>
+              <p className="w-full text-center text-xs text-muted">A sample bill covering three visits</p>
+            </div>
+          </div>
+          <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. A summary with personal details removed may be processed online to explain a finding.</p>
+          {status && <p role="status" className="mt-5 text-sm text-ink">{status}</p>}
+          {pending && <button type="button" onClick={() => void enableReading(pending)} className="mt-3 min-h-11 self-start rounded-sm border border-rule px-4 text-action hover:bg-sheet">Prepare private device reader (Gemini Nano)</button>}
+          <details className="mt-4 text-sm">
+            <summary className="w-fit cursor-pointer py-2 text-muted">More examples</summary>
+            <ul>{SYNTHETIC_SAMPLE_CASES.map((example) => <li key={example.key}>
+              <button type="button" onClick={() => openExample(example.buildClaim)} className="min-h-11 text-left underline underline-offset-4">{example.label}</button>
+            </li>)}</ul>
+          </details>
+        </section>
+      )}
+      {reviewClaim && report && (
+        <div className="flex-1 py-8 sm:py-12">
+          <BillReview key={reviewClaim.id}
+            claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
+            nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote}
+            onPolicyChange={(policyClauseIds, customPolicyClauseText) =>
+              setClaim((current) => current ? { ...current, policyClauseIds, customPolicyClauseText } : current)} />
+          <section className="mt-8 border-t border-rule pt-4" aria-label="Care location">
+            <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted">
+              {countryName && <span>Care in {countryName}</span>}
+              <button ref={countryButton} className="min-h-11 text-action underline decoration-rule underline-offset-4 hover:decoration-current" type="button" aria-expanded={showCountry}
+                onClick={() => setShowCountry(!showCountry)}>{countryName ? "Change country" : countryMightHelp ? "Where did you receive care?" : "Choose country"}</button>
+            </div>
+            {showCountry && <CountryPicker selectedCountryCode={country} onClose={closeCountryPicker} onSelectCountry={(code) => {
+                if (code !== country) {
+                  request.current += 1;
+                  scheduleRequest.current?.abort();
+                  setScheduleNote("");
+                  setNano((reader) => ({ ...reader, busy: false }));
+                }
+                setSchedules(getBundledSchedulesForCountry(code));
+                setClaim({ ...reviewClaim, countryCode: code, countryResolution: "manual", countryEvidence: "Chosen by user", requiresSchemeDetail: undefined });
+                closeCountryPicker();
+                setSkipScheme(false);
+              }} />}
+            {showCountry && !country && <button className="min-h-11 text-sm text-muted hover:underline" type="button" onClick={closeCountryPicker}>I’m not sure</button>}
+            {scheme && country && !skipScheme && !selectedScheme && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                <label htmlFor="pricing-detail">{country === "CA" ? "Was this billed under Ontario’s health plan?" : "Which part of the bill is this?"}</label>
+                <span className="relative inline-block max-w-full"><select id="pricing-detail" value="" className="marrow-select max-w-full" onChange={(event) => {
+                  const value = event.target.value;
+                  if (!value) return;
+                  if (value === "skip") setSkipScheme(true);
+                  else setClaim({ ...reviewClaim, requiresSchemeDetail: { ...scheme, countryCode: country, selectedValue: value } });
+                }}>
+                  <option value="">Choose if you know</option>
+                  {scheme.options.map((option, index) => <option key={option} value={option}>{country === "CA" ? (index === 0 ? "Yes" : "No") : option}</option>)}
+                  <option value="skip">I’m not sure</option>
+                </select><ChevronDown className="marrow-select-icon" aria-hidden="true" /></span>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+      <footer className="border-t border-rule py-5 text-xs text-muted">{AUDIT_DISCLAIMER}</footer>
+    </main>
+  );
+}

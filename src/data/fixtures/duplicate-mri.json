@@ -1,0 +1,87 @@
+{
+  "id": "sample-duplicate-mri",
+  "title": "One knee MRI, two charges",
+  "currency": "USD",
+  "serviceDateStart": "2026-10-19",
+  "serviceDateEnd": "2026-10-19",
+  "facility": {
+    "name": "Riverbend Imaging Center (Synthetic)",
+    "street": "210 Market Plaza",
+    "city": "Austin",
+    "regionOrState": "TX",
+    "postalCode": "78701",
+    "countryCode": "US"
+  },
+  "patient": {
+    "fullName": "Casey Nguyen",
+    "dateOfBirth": "1964-03-29",
+    "phone": "(555) 012-9045",
+    "email": "casey.nguyen@example.net",
+    "streetAddress": "415 Congress Ave, Austin, TX 78701",
+    "memberId": "MBR-SYNTH-55821",
+    "policyId": "POL-SYNTH-9041",
+    "accountNumber": "ACCT-DUP-3029"
+  },
+  "payer": {
+    "name": "Lone Star Health Benefits (Synthetic)",
+    "claimNumber": "CLM-SYNTH-2026-03"
+  },
+  "diagnosisCodes": [
+    "M25.561"
+  ],
+  "policyClauseIds": [],
+  "lineItems": [
+    {
+      "id": "dup-line-1",
+      "lineNumber": 1,
+      "cptCode": "73721",
+      "description": "Knee MRI without contrast",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 98000,
+      "patientRespMinor": 49000,
+      "serviceDate": "2026-10-19",
+      "setting": "facility",
+      "diagnosisCodes": [
+        "M25.561"
+      ],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "dup-line-2",
+      "lineNumber": 2,
+      "cptCode": "99213",
+      "description": "Office visit",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 12000,
+      "patientRespMinor": 4000,
+      "serviceDate": "2026-10-19",
+      "setting": "non_facility",
+      "diagnosisCodes": [
+        "M25.561"
+      ],
+      "carcCodes": [],
+      "rarcCodes": []
+    },
+    {
+      "id": "dup-line-3",
+      "lineNumber": 3,
+      "cptCode": "73721",
+      "description": "Knee MRI without contrast",
+      "modifiers": [],
+      "units": 1,
+      "billedMinor": 98000,
+      "patientRespMinor": 49000,
+      "serviceDate": "2026-10-19",
+      "setting": "facility",
+      "diagnosisCodes": [
+        "M25.561"
+      ],
+      "carcCodes": [],
+      "rarcCodes": []
+    }
+  ],
+  "patientResponsibilityMinor": 102000
+}

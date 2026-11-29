@@ -1,0 +1,170 @@
+"use client";
+
+import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { getAI, GoogleAIBackend, type AI } from "firebase/ai";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
+import { fetchAndActivate, getRemoteConfig, getValue } from "firebase/remote-config";
+
+export interface FirebaseClientStatus {
+  configured: boolean;
+  missingKeys: string[];
+  appCheckActive: boolean;
+  appCheckMode: "recaptcha_enterprise" | "localhost_debug" | "unconfigured";
+  remoteConfigLoaded: boolean;
+  cmsOverchargeMultiplier: number;
+  app: FirebaseApp | null;
+  ai: AI | null;
+  statusMessage: string;
+}
+
+const DEFAULT_MULTIPLIER = (() => {
+  const raw = Number.parseFloat(process.env.NEXT_PUBLIC_CMS_OVERCHARGE_MULTIPLIER ?? "3.0");
+  return Number.isFinite(raw) && raw > 1 ? raw : 3.0;
+})();
+
+let cachedStatus: FirebaseClientStatus | null = null;
+let appCheckBootstrapped = false;
+let initialization: Promise<FirebaseClientStatus> | undefined;
+
+export function getFirebaseConfigStatus(): {
+  configured: boolean;
+  missingKeys: string[];
+  config: Record<string, string>;
+} {
+  const entries = {
+    apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() ?? "",
+    authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() ?? "",
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ?? "",
+    storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() ?? "",
+    messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() ?? "",
+    appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim() ?? "",
+  };
+
+  const requiredEnvNames: Array<[keyof typeof entries, string]> = [
+    ["apiKey", "NEXT_PUBLIC_FIREBASE_API_KEY"],
+    ["projectId", "NEXT_PUBLIC_FIREBASE_PROJECT_ID"],
+    ["appId", "NEXT_PUBLIC_FIREBASE_APP_ID"],
+  ];
+
+  const missingKeys = requiredEnvNames
+    .filter(([k]) => !entries[k])
+    .map(([, envName]) => envName);
+
+  return {
+    configured: missingKeys.length === 0,
+    missingKeys,
+    config: entries,
+  };
+}
+
+export function initializeMarrowFirebase(): Promise<FirebaseClientStatus> {
+  initialization ??= initializeFirebaseClient();
+  return initialization;
+}
+
+async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
+  if (cachedStatus) return cachedStatus;
+
+  const { configured, missingKeys, config } = getFirebaseConfigStatus();
+
+  if (!configured) {
+    cachedStatus = {
+      configured: false,
+      missingKeys,
+      appCheckActive: false,
+      appCheckMode: "unconfigured",
+      remoteConfigLoaded: false,
+      cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
+      app: null,
+      ai: null,
+      statusMessage: `Firebase unconfigured (${missingKeys.join(", ")} missing). Deterministic audit, PII shield, sample cases, and local exports remain 100% operational.`,
+    };
+    return cachedStatus;
+  }
+
+  try {
+    const app = getApps().length > 0 ? getApp() : initializeApp(config);
+
+    let appCheckActive = false;
+    let appCheckMode: FirebaseClientStatus["appCheckMode"] = "unconfigured";
+
+    if (typeof window !== "undefined" && !appCheckBootstrapped) {
+      const isLocalhost =
+        window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+      const debugToken = process.env.NODE_ENV === "development" && isLocalhost
+        ? process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim()
+        : undefined;
+      const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim();
+
+      if (siteKey && debugToken) {
+        (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
+          debugToken === "true" ? true : debugToken;
+        appCheckMode = "localhost_debug";
+      }
+
+      if (siteKey) {
+        initializeAppCheck(app, {
+          provider: new ReCaptchaEnterpriseProvider(siteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+        appCheckActive = true;
+        if (appCheckMode === "unconfigured") {
+          appCheckMode = "recaptcha_enterprise";
+        }
+      }
+      appCheckBootstrapped = true;
+    }
+
+    const ai = getAI(app, { backend: new GoogleAIBackend() });
+
+    let cmsOverchargeMultiplier = DEFAULT_MULTIPLIER;
+    let remoteConfigLoaded = false;
+
+    if (typeof window !== "undefined") {
+      try {
+        const rc = getRemoteConfig(app);
+        rc.defaultConfig = {
+          cms_overcharge_multiplier: DEFAULT_MULTIPLIER,
+        };
+        rc.settings.minimumFetchIntervalMillis = 300_000;
+        rc.settings.fetchTimeoutMillis = 2_500;
+        await fetchAndActivate(rc);
+        const remoteVal = getValue(rc, "cms_overcharge_multiplier").asNumber();
+        if (Number.isFinite(remoteVal) && remoteVal > 1) {
+          cmsOverchargeMultiplier = remoteVal;
+        }
+        remoteConfigLoaded = getValue(rc, "cms_overcharge_multiplier").getSource() === "remote";
+      } catch {
+        // Remote Config is optional; preserve safe deterministic default (3.0)
+      }
+    }
+
+    cachedStatus = {
+      configured: true,
+      missingKeys: [],
+      appCheckActive,
+      appCheckMode,
+      remoteConfigLoaded,
+      cmsOverchargeMultiplier,
+      app,
+      ai,
+      statusMessage: appCheckActive
+        ? "Firebase AI Logic & App Check active."
+        : "Firebase AI Logic initialized (App Check site key not set).",
+    };
+    return cachedStatus;
+  } catch (err) {
+    cachedStatus = {
+      configured: false,
+      missingKeys,
+      appCheckActive: false,
+      appCheckMode: "unconfigured",
+      remoteConfigLoaded: false,
+      cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
+      app: null,
+      ai: null,
+      statusMessage: `Firebase initialization failed: ${err instanceof Error ? err.message : String(err)}. Deterministic features remain operational.`,
+    };
+    return cachedStatus;
+  }
+}

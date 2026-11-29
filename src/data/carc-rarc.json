@@ -1,0 +1,158 @@
+[
+  {
+    "code": "CO-16",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Lacks information / billing error",
+    "officialDescription": "Claim/service lacks information or has submission/billing error(s). At least one Remark Code must be provided.",
+    "patientDefenseHint": "Request the exact missing element cited by the accompanying RARC code and confirm whether the provider submitted complete records.",
+    "source": "X12 External Code Lists (CARC 16)"
+  },
+  {
+    "code": "CO-18",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Exact duplicate claim/service",
+    "officialDescription": "Exact duplicate claim/service.",
+    "patientDefenseHint": "Verify whether the provider billed the same CPT and service date twice without a repeat-procedure modifier.",
+    "source": "X12 External Code Lists (CARC 18)"
+  },
+  {
+    "code": "CO-45",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Exceeds fee schedule / maximum allowable",
+    "officialDescription": "Charge exceeds fee schedule/maximum allowable or contracted/legislated fee arrangement.",
+    "patientDefenseHint": "Contractual write-off for in-network care; confirm the provider is not balance-billing the contractual adjustment.",
+    "source": "X12 External Code Lists (CARC 45)"
+  },
+  {
+    "code": "CO-50",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Not deemed medically necessary",
+    "officialDescription": "These are non-covered services because this is not deemed a 'medical necessity' by the payer.",
+    "patientDefenseHint": "Cross-check the submitted ICD-10 diagnosis codes and clinical notes against the plan's medical necessity policy clause.",
+    "source": "X12 External Code Lists (CARC 50)"
+  },
+  {
+    "code": "CO-97",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Included in another adjudicated service",
+    "officialDescription": "The benefit for this service is included in the payment/allowance for another service/procedure that has already been adjudicated.",
+    "patientDefenseHint": "Check CMS NCCI Column 1/Column 2 bundling rules; patients should not owe separate charges for bundled components.",
+    "source": "X12 External Code Lists (CARC 97)"
+  },
+  {
+    "code": "CO-109",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Not covered by this payer / contractor",
+    "officialDescription": "Claim/service not covered by this payer/contractor. You must send the claim/service to the correct payer/contractor.",
+    "patientDefenseHint": "Confirm coordination of benefits and primary vs. secondary payer coverage on the date of service.",
+    "source": "X12 External Code Lists (CARC 109)"
+  },
+  {
+    "code": "CO-151",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Frequency exceeds guidelines",
+    "officialDescription": "Payment adjusted because the payer deems the information submitted does not support this many/frequency of services.",
+    "patientDefenseHint": "Review units billed and clinical documentation supporting repeat testing or multi-view imaging.",
+    "source": "X12 External Code Lists (CARC 151)"
+  },
+  {
+    "code": "CO-197",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Precertification / authorization absent",
+    "officialDescription": "Precertification/authorization/notification/pre-treatment absent.",
+    "patientDefenseHint": "Check emergency prudent-layperson exemptions or retroactive authorization timelines under plan terms and state law.",
+    "source": "X12 External Code Lists (CARC 197)"
+  },
+  {
+    "code": "CO-204",
+    "type": "CARC",
+    "groupCode": "CO",
+    "shortLabel": "Not covered under benefit plan",
+    "officialDescription": "This service/equipment/drug is not covered under the patient's current benefit plan.",
+    "patientDefenseHint": "Compare against the Evidence of Coverage preventive, diagnostic, or emergency benefit terms.",
+    "source": "X12 External Code Lists (CARC 204)"
+  },
+  {
+    "code": "PR-1",
+    "type": "CARC",
+    "groupCode": "PR",
+    "shortLabel": "Deductible amount",
+    "officialDescription": "Deductible Amount.",
+    "patientDefenseHint": "Verify whether the underlying service is an ACA-covered preventive benefit exempt from cost-sharing or if the allowed rate is overstated.",
+    "source": "X12 External Code Lists (CARC 1 / Group PR)"
+  },
+  {
+    "code": "PR-2",
+    "type": "CARC",
+    "groupCode": "PR",
+    "shortLabel": "Coinsurance amount",
+    "officialDescription": "Coinsurance Amount.",
+    "patientDefenseHint": "Confirm coinsurance percentage applies to the negotiated allowed amount rather than the gross billed charge.",
+    "source": "X12 External Code Lists (CARC 2 / Group PR)"
+  },
+  {
+    "code": "PR-3",
+    "type": "CARC",
+    "groupCode": "PR",
+    "shortLabel": "Co-payment amount",
+    "officialDescription": "Co-payment Amount.",
+    "patientDefenseHint": "Verify copay tier matches emergency, specialist, or primary-care benefit terms.",
+    "source": "X12 External Code Lists (CARC 3 / Group PR)"
+  },
+  {
+    "code": "N19",
+    "type": "RARC",
+    "shortLabel": "Procedure code incidental to primary procedure",
+    "officialDescription": "Procedure code incidental to primary procedure.",
+    "patientDefenseHint": "Supports NCCI bundling review when an incidental component is billed alongside a comprehensive code.",
+    "source": "X12 External Code Lists (RARC N19)"
+  },
+  {
+    "code": "N56",
+    "type": "RARC",
+    "shortLabel": "Procedure code not valid for place of service",
+    "officialDescription": "Procedure code billed is not correct/valid for the services billed or the place of service.",
+    "patientDefenseHint": "Ask the provider billing office to audit place-of-service and facility/non-facility coding.",
+    "source": "X12 External Code Lists (RARC N56)"
+  },
+  {
+    "code": "N115",
+    "type": "RARC",
+    "shortLabel": "Decision based on Local Coverage Determination",
+    "officialDescription": "This decision was based on a Local Coverage Determination (LCD).",
+    "patientDefenseHint": "Request the exact LCD policy ID and compare covered ICD-10 diagnosis codes.",
+    "source": "X12 External Code Lists (RARC N115)"
+  },
+  {
+    "code": "N386",
+    "type": "RARC",
+    "shortLabel": "National Coverage Determination / policy criteria",
+    "officialDescription": "This decision was based on a National Coverage Determination (NCD). An NCD provides a coverage determination as to whether a particular item or service is covered.",
+    "patientDefenseHint": "Cite clinical diagnosis documentation demonstrating alignment with coverage indications.",
+    "source": "X12 External Code Lists (RARC N386)"
+  },
+  {
+    "code": "M15",
+    "type": "RARC",
+    "shortLabel": "Separately billed services/tests bundled",
+    "officialDescription": "Separately billed services/tests have been bundled as they are considered components of the same procedure. Separate payment is not allowed.",
+    "patientDefenseHint": "Use to challenge provider billing if bundled component charges remain in patient responsibility.",
+    "source": "X12 External Code Lists (RARC M15)"
+  },
+  {
+    "code": "MA130",
+    "type": "RARC",
+    "shortLabel": "Incomplete / invalid claim information",
+    "officialDescription": "Your claim contains incomplete and/or invalid information, and no appeal rights are afforded because the claim is unprocessable.",
+    "patientDefenseHint": "Provider must submit a corrected claim rather than transferring balance to the patient.",
+    "source": "X12 External Code Lists (RARC MA130)"
+  }
+]

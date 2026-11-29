@@ -1,0 +1,34 @@
+[
+  {
+    "id": "policy-er-prudent-layperson",
+    "title": "Emergency Care — Prudent Layperson Standard",
+    "category": "emergency",
+    "clauseText": "Emergency medical services furnished in a hospital emergency department are covered without prior authorization when acute symptoms (including severe pain, acute chest pain, shortness of breath, syncope, or neurological deficit) would lead a prudent layperson to seek immediate care.",
+    "supportedDiagnosisPrefixes": ["R07", "R06", "R55", "R51", "I21", "I63", "S06", "G43"],
+    "challengedCarcCodes": ["CO-50", "CO-197", "CO-204"]
+  },
+  {
+    "id": "policy-diagnostic-imaging-necessity",
+    "title": "Diagnostic MRI / CT Medical Necessity Coverage",
+    "category": "imaging",
+    "clauseText": "Advanced diagnostic imaging (MRI/CT) is covered when ordered for acute neurological symptoms, persistent severe headache with red-flag signs, focal weakness, seizure, suspected stroke/TIA, or acute trauma evaluated by a treating clinician.",
+    "supportedDiagnosisPrefixes": ["G43", "R51", "R20", "R55", "I63", "G45", "S06", "M54"],
+    "challengedCarcCodes": ["CO-50", "CO-197"]
+  },
+  {
+    "id": "policy-preventive-lab-coverage",
+    "title": "Diagnostic & Preventive Laboratory Panel Coverage",
+    "category": "preventive_lab",
+    "clauseText": "Medically indicated metabolic, lipid, hematology, and endocrine laboratory panels ordered for documented symptoms, chronic disease monitoring, or ACA preventive screening (Z00, Z13, E11, E78, E03, N18) are covered; component assays bundled into an ordered panel may not be separately billed to the member.",
+    "supportedDiagnosisPrefixes": ["Z00", "Z13", "E11", "E78", "E03", "N18", "R53", "R73"],
+    "challengedCarcCodes": ["CO-50", "CO-97", "PR-1"]
+  },
+  {
+    "id": "policy-prior-auth-emergency-exception",
+    "title": "Prior Authorization Exception for Urgent Diagnostic Workup",
+    "category": "prior_auth",
+    "clauseText": "Precertification requirements are waived for emergency stabilization and urgent diagnostic imaging ordered during an emergency department or urgent evaluation, or where the clinician submits clinical necessity records within the plan's retro-authorization window.",
+    "supportedDiagnosisPrefixes": ["R07", "R51", "R55", "S06", "G45", "I63", "K35"],
+    "challengedCarcCodes": ["CO-197", "CO-50"]
+  }
+]

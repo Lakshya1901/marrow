@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+build/
+
+# Local environment
+.env.local
+.env*.local
+
+# Testing & logs
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# Note: .kiro/ MUST remain tracked in version control per .kiro/steering/structure.md
