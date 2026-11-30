@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor P as Patient
+  participant B as Browser
+  participant N as Gemini Nano
+  participant R as Rules engine
+  participant F as Firebase AI Logic
+  participant S as Firestore
+  P->>B: Upload bill
+  B->>B: Parse PDF or run local OCR
+  B->>N: Read raw bill (ONLY_ON_DEVICE)
+  N-->>B: Line items
+  B->>R: Audit the line items
+  R-->>B: Findings and amounts
+  B->>N: Explain findings (PREFER_ON_DEVICE)
+  N-->>B: Plain-English explanation
+  Note over B,F: Nano unavailable: payload preview first
+  P->>B: Consent to cloud help
+  B->>F: De-identified findings, App Check token
+  F-->>B: Explanation or letter wording
+  P->>B: Edit letter, download packet
+  P->>B: Save checklist
+  B->>S: Checklist fields via Anonymous Auth

@@ -21,6 +21,13 @@
         ]
       }
     ],
+    "redirects": [
+      {
+        "source": "/how-it-works",
+        "destination": "/firebase-logic",
+        "type": 301
+      }
+    ],
     "cleanUrls": true
   },
   "firestore": {

@@ -1,0 +1,25 @@
+flowchart LR
+  subgraph Browser["Patient's browser"]
+    direction TB
+    Parser["PDF parser<br/>and local OCR"]
+    Nano["Gemini Nano<br/>AI Logic ONLY_ON_DEVICE"]
+    Rules["Rules engine<br/>five audit rules"]
+    Packet["Editable letter<br/>and PDF packet"]
+    Parser --> Rules
+    Nano --> Rules
+    Rules --> Packet
+  end
+  subgraph Firebase["Firebase"]
+    direction LR
+    Hosting["Hosting<br/>app, OCR files, rate data"]
+    RC["Remote Config<br/>model, threshold, kill switch"]
+    AppCheck["App Check<br/>reCAPTCHA Enterprise"]
+    AILogic["AI Logic<br/>cloud Gemini"]
+    FS["Firestore<br/>public catalog, owner-only checklists"]
+    Auth["Anonymous Auth<br/>checklist owner"]
+    Perf["Performance Monitoring<br/>duration traces"]
+  end
+  Filing["Official insurer or<br/>hospital filing channel"]
+  Browser -->|"consented findings,<br/>checklist fields,<br/>durations"| Firebase
+  Firebase -->|"app, data,<br/>settings"| Browser
+  Browser -->|"patient<br/>submits"| Filing

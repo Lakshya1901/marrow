@@ -1,0 +1,21 @@
+flowchart TB
+  subgraph Device["Stays on the device"]
+    direction TB
+    D1["Original file<br/>and extracted text"]
+    D2["Names, member and<br/>account IDs, dates"]
+    D3["Insurer statement<br/>amounts you enter"]
+    D4["Letter edits"]
+  end
+  subgraph Sent["Sent to AI Logic only after consent"]
+    direction LR
+    S1["country, currency"]
+    S2["lines: number, codes, diagnoses,<br/>adjustments, billedMinor, units"]
+    S3["findings: rule, lines,<br/>hasEvidence, differenceMinor"]
+  end
+  subgraph Store["Saved to Firestore if you save a checklist"]
+    direction LR
+    F1["title, currency, countryCode,<br/>potentialSavingsMinor"]
+    F2["ruleIds, lineCount,<br/>resolutionStatus, updatedAtMs"]
+  end
+  Device -->|"de-identify, preview, consent"| Sent
+  Device -->|"fixed fields, owner-only rules"| Store
