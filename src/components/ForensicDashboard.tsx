@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import { measure, startTiming } from "@/lib/firebase/perf";
 
 import { ChevronDown } from "lucide-react";
@@ -19,6 +17,7 @@ import { initializeMarrowFirebase, type FirebaseClientStatus } from "@/lib/fireb
 import { parseClaimContent, parseTextBillToClaimDocument } from "@/lib/parsers";
 import { recognizeBillImages } from "@/lib/parsers/ocr-client";
 import { parsePdfBillSections, type PdfBillSection } from "@/lib/parsers/pdf-tables";
+import { parseStatementText } from "@/lib/parsers/statement";
 import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
 import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
 import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
@@ -26,6 +25,7 @@ import type { ClaimDocument, InferenceRouteSource, PricingScheduleSnapshot } fro
 import { SavedBillCheckIns } from "./ReviewVault";
 import { BillReview } from "./BillReview";
 import { CountryPicker } from "./CountryPicker";
+import { SiteHeader } from "./SiteHeader";
 
 type PendingReading = {
   input: Parameters<typeof runFeatureAOnDeviceExtraction>[1];
@@ -81,6 +81,21 @@ export function ForensicDashboard() {
   useEffect(() => {
     if (claimId) reviewHeading.current?.focus();
   }, [claimId]);
+
+  // /?sample=/samples/<file> opens a downloadable sample through the normal upload path.
+  useEffect(() => {
+    const sample = new URLSearchParams(window.location.search).get("sample");
+    if (!sample || !/^\/samples\/[a-z0-9-]+\.(?:pdf|jpg)$/.test(sample)) return;
+    let active = true;
+    void fetch(sample).then((response) => response.ok ? response.blob() : Promise.reject(new Error("missing"))).then((blob) => {
+      if (!active) return;
+      const name = sample.split("/").pop()!;
+      void ingest(new File([blob], name, { type: blob.type || (name.endsWith(".jpg") ? "image/jpeg" : "application/pdf") }));
+    }).catch(() => { if (active) setStatus("That sample couldn’t be loaded. Download it from the samples page instead."); });
+    return () => { active = false; };
+    // Runs once on load; ingest reads the latest state through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const compatibleSchedules = useMemo(() => schedules.filter((schedule) => schedule.countryCode === country), [country, schedules]);
   const scheme = compatibleSchedules.find((schedule) =>
@@ -154,6 +169,18 @@ export function ForensicDashboard() {
       }));
       if (request.current !== token) return;
       const text = [rawText, ...texts].filter(Boolean).join("\n");
+      const scannedStatement = parseStatementText(text, filename);
+      if (scannedStatement) {
+        const omittedPages = reading.omittedPages + unreadPages;
+        if (omittedPages) scannedStatement.claim.extractionIncomplete = {
+          isIncomplete: true,
+          reason: "Some pages could not be scanned or some charges were unclear.",
+          omittedPagesOrLines: omittedPages + (scannedStatement.claim.extractionIncomplete?.omittedPagesOrLines ?? 0),
+        };
+        setBillSections([scannedStatement]);
+        openClaim({ ...scannedStatement.claim, extractionMethod: "local_ocr", format: /\.pdf$/i.test(filename) ? "pdf" : "image" });
+        return;
+      }
       const sections = /\.pdf$/i.test(filename) ? parsePdfBillSections(text, filename) : [];
       if (sections.length) {
         const omittedPages = reading.omittedPages + unreadPages;
@@ -290,7 +317,8 @@ export function ForensicDashboard() {
         if (!pdf.isScannedFallback && pdf.extractedText) {
           reading.input.rawText = pdf.extractedText;
           if (!reading.input.inlineImages) {
-            sections = parsePdfBillSections(pdf.extractedText, filename);
+            const statement = parseStatementText(pdf.extractedText, filename);
+            sections = statement ? [statement] : parsePdfBillSections(pdf.extractedText, filename);
             parsed = sections[0]?.claim ??
               { ...parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true }), format: "pdf" };
           }
@@ -343,19 +371,9 @@ export function ForensicDashboard() {
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 sm:px-10"
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void ingest(file); }}>
-      <header className="flex min-h-20 flex-wrap items-center justify-between gap-x-4 border-b border-rule py-2">
-        <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 text-brand">
-          <Image src="/marrow-mark.png" alt="" width={30} height={30} />
-          <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
-        </button>
-        <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
-          {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 cursor-pointer underline underline-offset-4">New bill / examples</button>}
-          <Link href="/how-it-works" className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
-          <Link href="/firebase-logic" className="inline-flex min-h-11 items-center underline underline-offset-4">Firebase logic</Link>
-          <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
-          <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
-        </nav>
-      </header>
+      <SiteHeader current="home" onReset={() => { begin(); window.scrollTo(0, 0); }}>
+        {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 cursor-pointer underline underline-offset-4">New bill</button>}
+      </SiteHeader>
       {firebase?.siteNoticeBanner && <p role="status" className="mt-4 border-l-2 border-brand bg-sheet px-4 py-2 text-sm wrap-anywhere">{firebase.siteNoticeBanner}</p>}
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />
@@ -379,8 +397,7 @@ export function ForensicDashboard() {
                 <summary className="min-h-11 cursor-pointer py-3">More ways to try it</summary>
                 <div className="grid gap-2 pb-2 pl-3">
                   <button type="button" onClick={() => openExample(SYNTHETIC_SAMPLE_CASES[2].buildClaim)} className="py-2 text-left text-sm text-brand underline underline-offset-4">Try the MRI comparison</button>
-                  <a href="/marrow-sample-bill.pdf" download className="py-2 text-sm text-brand underline underline-offset-4">Sample bill (PDF)</a>
-                  <a href="/marrow-sample-eob.pdf" download className="py-2 text-sm text-brand underline underline-offset-4">Sample insurance statement (PDF)</a>
+                  <a href="/samples" className="py-2 text-sm text-brand underline underline-offset-4">Download realistic sample bills</a>
                 </div>
               </details>
             </div>

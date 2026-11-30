@@ -23,3 +23,5 @@ next-env.d.ts
 
 # Local planning notes
 /BUILD_HYBRID_AI_SUBMISSION_PLAN.local.md
+test-results/
+playwright-report/

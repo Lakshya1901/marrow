@@ -3,7 +3,9 @@ import unbundledBloodwork from "./unbundled-bloodwork.json";
 import duplicateMri from "./duplicate-mri.json";
 import wrongfulMriDenial from "./wrongful-mri-denial.json";
 import { parseJsonToClaimDocument } from "@/lib/parsers/text-json";
-import type { ClaimDocument, ClaimLineItem } from "@/types/marrow";
+import { riverbendStatement } from "@/data/statements";
+import { statementToClaim } from "@/lib/statements/to-claim";
+import type { ClaimDocument } from "@/types/marrow";
 
 interface SampleCaseMeta {
   key: "er_upcoding" | "unbundled_bloodwork" | "duplicate_mri" | "wrongful_mri_denial";
@@ -57,36 +59,11 @@ export const SYNTHETIC_SAMPLE_CASES: SampleCaseMeta[] = [
 ];
 
 export function buildCombinedExample(): ClaimDocument {
-  const claim = SYNTHETIC_SAMPLE_CASES[2].buildClaim();
-  const extraCharges = [
-    { line: erUpcoding.lineItems[0], date: "2026-10-23", share: 25_000, description: "Emergency room visit (Level 5)" },
-    { line: unbundledBloodwork.lineItems[0], date: "2026-10-23", share: 2_400, description: "Metabolic blood panel" },
-    { line: unbundledBloodwork.lineItems[1], date: "2026-10-23", share: 2_200, description: "Calcium test" },
-    { line: unbundledBloodwork.lineItems[2], date: "2026-10-23", share: 2_000, description: "Potassium test" },
-    { line: wrongfulMriDenial.lineItems[0], date: "2026-10-27", share: 345_000, description: "Brain MRI (insurance denied)" },
-  ];
-  const lineItems = [
-    ...claim.lineItems,
-    ...extraCharges.map(({ line, date, share, description }, index): ClaimLineItem => ({
-      ...line,
-      lineNumber: claim.lineItems.length + index + 1,
-      serviceDate: date,
-      patientRespMinor: share,
-      setting: line.setting === "laboratory" ? "laboratory" : "facility",
-      description,
-    })),
-  ];
-  return {
-    ...claim,
+  // The same statement as public/samples/riverbend-statement.pdf, so the example and an upload agree.
+  return statementToClaim(riverbendStatement, {
     id: "sample-combined-review",
     title: "One bill for three visits",
-    facility: { ...claim.facility, name: "Riverbend Medical Center (Synthetic)" },
-    serviceDateEnd: "2026-10-27",
-    totalBilledMinor: lineItems.reduce((total, line) => total + line.billedMinor, 0),
-    patientResponsibilityMinor: lineItems.reduce((total, line) => total + (line.patientRespMinor ?? 0), 0),
-    rawUnredactedText: undefined,
-    diagnosisCodes: [],
+    format: "sample",
     policyClauseIds: ["policy-diagnostic-imaging-necessity"],
-    lineItems,
-  };
+  });
 }

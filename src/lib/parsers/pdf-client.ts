@@ -1,5 +1,7 @@
 "use client";
 
+import { readPdfText } from "./pdf-text";
+
 interface LocalPdfExtractionResult {
   extractedText: string;
   pageImagesBase64: Array<{ pageNumber: number; mimeType: "image/png"; dataBase64: string }>;
@@ -9,7 +11,6 @@ interface LocalPdfExtractionResult {
   omittedPages: number;
 }
 
-const MAX_LOCAL_EXTRACTED_CHARS = 18_000; // Conservative ~4,500-6,000 token budget guard per REQ-05.1/05.5
 const MAX_LOCAL_RENDERED_PAGES = 3;
 
 /**
@@ -31,32 +32,7 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
   const pdf = await loadingTask.promise;
   const pageCount = pdf.numPages;
 
-  const textParts: string[] = [];
-  const pagesWithoutText: number[] = [];
-  let omittedPages = 0;
-
-  for (let p = 1; p <= pageCount; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const pageText = content.items
-      .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : ""))
-      .join("")
-      .replace(/[^\S\n]+/g, " ")
-      .trim();
-
-    if (!pageText) {
-      pagesWithoutText.push(p);
-    } else {
-      const candidate = `[Page ${p}]\n${pageText}\n`;
-      if (textParts.join("\n").length + candidate.length > MAX_LOCAL_EXTRACTED_CHARS) {
-        omittedPages += pageCount - p + 1;
-        break;
-      }
-      textParts.push(candidate);
-    }
-  }
-
-  const combinedText = textParts.join("\n").trim();
+  const { text: combinedText, pagesWithoutText, omittedPages } = await readPdfText(pdf);
 
   // A scanned PDF can contain only headers as selectable text. Render those pages as images too.
   const isScannedFallback = combinedText.length < 60;
@@ -67,7 +43,7 @@ export async function extractPdfLocallyInBrowser(file: File): Promise<LocalPdfEx
 
   for (const p of pagesToRender) {
     const page = await pdf.getPage(p);
-    const viewport = page.getViewport({ scale: 1.5 });
+    const viewport = page.getViewport({ scale: 2.5 }); // About 180 dpi, enough for OCR to read small table text
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);

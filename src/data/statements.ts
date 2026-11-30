@@ -61,7 +61,7 @@ export const riverbendStatement: StatementData = {
       label: "Outpatient imaging",
       dx: ["R51.9", "G43.909"],
       lines: [
-        { rev: "0611", code: "70553", description: "Brain MRI (insurance denied)", qty: 1, charge: 345_000, paid: 0, adjustment: 0, patient: 345_000, remarks: ["CO-50", "N115"] },
+        { rev: "0611", code: "70553", description: "Brain MRI w/o and w/ contrast", qty: 1, charge: 345_000, paid: 0, adjustment: 0, patient: 345_000, remarks: ["CO-50", "N115"] },
       ],
     },
   ],
@@ -77,7 +77,7 @@ export const riverbendStatement: StatementData = {
       { date: "2026-10-23", code: "80053", description: "Metabolic blood panel", billed: 4_800, allowed: 3_800, paid: 1_400, owed: 2_400 },
       { date: "2026-10-23", code: "82310", description: "Calcium test", billed: 4_500, allowed: 3_500, paid: 1_300, owed: 2_200 },
       { date: "2026-10-23", code: "84132", description: "Potassium test", billed: 4_200, allowed: 3_200, paid: 1_200, owed: 2_000 },
-      { date: "2026-10-27", code: "70553", description: "Brain MRI", billed: 345_000, allowed: 0, paid: 0, remarks: ["CO-50", "N115"], owed: 345_000 },
+      { date: "2026-10-27", code: "70553", description: "Brain MRI w/o and w/ contrast", billed: 345_000, allowed: 0, paid: 0, remarks: ["CO-50", "N115"], owed: 345_000 },
     ],
   },
 };

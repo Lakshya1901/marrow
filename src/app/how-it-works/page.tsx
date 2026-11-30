@@ -113,7 +113,6 @@ export default function HowItWorksPage() {
       </div>
       <footer className="flex flex-wrap gap-x-5 border-t border-rule py-3 text-sm text-action">
         <a href={SITE.github} className="inline-flex min-h-11 items-center underline">GitHub</a>
-        <a href={SITE.youtube} className="inline-flex min-h-11 items-center underline">YouTube</a>
         <a href={SITE.contact} className="inline-flex min-h-11 items-center underline">Email Marrow</a>
       </footer>
     </main>

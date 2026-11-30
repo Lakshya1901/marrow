@@ -1,0 +1,326 @@
+[
+  {
+    "id": "multi-visit",
+    "title": "One statement, three visits",
+    "story": "Casey's hospital statement lists a knee MRI twice, lab tests that belong in one panel, an emergency visit coded Level 5 for a cold, and a denied brain MRI.",
+    "tests": [
+      "Duplicate charge",
+      "Unbundled labs",
+      "ER level check",
+      "Denied claim",
+      "Insurer statement"
+    ],
+    "thumbnail": "/samples/thumbs/multi-visit.png",
+    "files": [
+      {
+        "label": "Hospital statement",
+        "path": "/samples/riverbend-statement.pdf",
+        "kind": "bill"
+      },
+      {
+        "label": "Insurer EOB",
+        "path": "/samples/riverbend-eob.pdf",
+        "kind": "eob"
+      }
+    ],
+    "coverageClauseId": "policy-diagnostic-imaging-necessity",
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 8,
+      "totalBilledMinor": 781500,
+      "patientResponsibilityMinor": 478600,
+      "potentialSavingsMinor": 53200,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_3_NCCI_UNBUNDLING",
+        "RULE_4_ER_ACUITY_MISMATCH",
+        "RULE_5_WRONGFUL_DENIAL"
+      ]
+    },
+    "expectedWithCoverage": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 8,
+      "totalBilledMinor": 781500,
+      "patientResponsibilityMinor": 478600,
+      "potentialSavingsMinor": 398200,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_3_NCCI_UNBUNDLING",
+        "RULE_4_ER_ACUITY_MISMATCH",
+        "RULE_5_WRONGFUL_DENIAL"
+      ]
+    }
+  },
+  {
+    "id": "duplicate-mri",
+    "title": "The same MRI billed twice",
+    "story": "One lumbar spine MRI appears on two lines with the same date and no repeat modifier.",
+    "tests": [
+      "Duplicate charge",
+      "Price check"
+    ],
+    "thumbnail": "/samples/thumbs/duplicate-mri.png",
+    "files": [
+      {
+        "label": "Imaging statement",
+        "path": "/samples/lakeshore-statement.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 3,
+      "totalBilledMinor": 354000,
+      "patientResponsibilityMinor": 172000,
+      "potentialSavingsMinor": 82000,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE"
+      ]
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "phone-photo",
+    "title": "A photo of a paper bill",
+    "story": "The same imaging statement, photographed at an angle. Marrow reads it on your device with local text recognition, or Gemini Nano where available.",
+    "tests": [
+      "Photo and scan reading",
+      "Duplicate charge"
+    ],
+    "thumbnail": "/samples/thumbs/phone-photo.png",
+    "files": [
+      {
+        "label": "Phone photo (JPG)",
+        "path": "/samples/lakeshore-photo.jpg",
+        "kind": "photo"
+      },
+      {
+        "label": "Scanned copy (PDF)",
+        "path": "/samples/lakeshore-scan.pdf",
+        "kind": "photo"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 3,
+      "totalBilledMinor": 354000,
+      "patientResponsibilityMinor": 172000,
+      "potentialSavingsMinor": 82000,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE"
+      ]
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "unbundled-labs",
+    "title": "Lab tests billed separately",
+    "story": "Calcium and potassium are part of the metabolic panel, and two blood counts overlap, yet each is billed on its own line.",
+    "tests": [
+      "Unbundled labs",
+      "Price check"
+    ],
+    "thumbnail": "/samples/thumbs/unbundled-labs.png",
+    "files": [
+      {
+        "label": "Lab statement",
+        "path": "/samples/northgate-statement.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 6,
+      "totalBilledMinor": 64900,
+      "patientResponsibilityMinor": 27900,
+      "potentialSavingsMinor": 13300,
+      "ruleIds": [
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_3_NCCI_UNBUNDLING"
+      ]
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "er-level",
+    "title": "A Level 5 ER bill for a cold",
+    "story": "The emergency visit is coded at the highest level, but the only diagnosis is a common cold.",
+    "tests": [
+      "ER level check",
+      "Price check"
+    ],
+    "thumbnail": "/samples/thumbs/er-level.png",
+    "files": [
+      {
+        "label": "Emergency statement",
+        "path": "/samples/mercy-ridge-statement.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 4,
+      "totalBilledMinor": 275000,
+      "patientResponsibilityMinor": 93000,
+      "potentialSavingsMinor": null,
+      "ruleIds": [
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_4_ER_ACUITY_MISMATCH"
+      ]
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "denied-mri",
+    "title": "A denied brain MRI",
+    "story": "The insurer denied a brain MRI as not medically necessary, although it was ordered for migraine and headache. Add the plan's imaging coverage to estimate an appeal.",
+    "tests": [
+      "Denied claim",
+      "Insurer statement",
+      "Appeal packet"
+    ],
+    "thumbnail": "/samples/thumbs/denied-mri.png",
+    "files": [
+      {
+        "label": "Neurology statement",
+        "path": "/samples/beacon-statement.pdf",
+        "kind": "bill"
+      },
+      {
+        "label": "Insurer EOB",
+        "path": "/samples/beacon-eob.pdf",
+        "kind": "eob"
+      }
+    ],
+    "coverageClauseId": "policy-diagnostic-imaging-necessity",
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 2,
+      "totalBilledMinor": 384000,
+      "patientResponsibilityMinor": 355000,
+      "potentialSavingsMinor": null,
+      "ruleIds": [
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_5_WRONGFUL_DENIAL"
+      ]
+    },
+    "expectedWithCoverage": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 2,
+      "totalBilledMinor": 384000,
+      "patientResponsibilityMinor": 355000,
+      "potentialSavingsMinor": 345000,
+      "ruleIds": [
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_5_WRONGFUL_DENIAL"
+      ]
+    }
+  },
+  {
+    "id": "clean-bill",
+    "title": "A bill with nothing wrong",
+    "story": "A routine check-up priced close to published rates. Marrow should find nothing to dispute.",
+    "tests": [
+      "No false alarms"
+    ],
+    "thumbnail": "/samples/thumbs/clean-bill.png",
+    "files": [
+      {
+        "label": "Clinic statement",
+        "path": "/samples/cedar-park-statement.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 3,
+      "totalBilledMinor": 23500,
+      "patientResponsibilityMinor": 5600,
+      "potentialSavingsMinor": null,
+      "ruleIds": []
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "long-stay",
+    "title": "A three-day hospital stay",
+    "story": "A 44-line, three-page inpatient statement for an appendectomy, with a pathology exam billed twice and overlapping blood counts.",
+    "tests": [
+      "Multi-page bill",
+      "Duplicate charge",
+      "Unbundled labs"
+    ],
+    "thumbnail": "/samples/thumbs/long-stay.png",
+    "files": [
+      {
+        "label": "Inpatient statement",
+        "path": "/samples/st-brigid-statement.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "US",
+      "currency": "USD",
+      "lineCount": 44,
+      "totalBilledMinor": 4197900,
+      "patientResponsibilityMinor": 503748,
+      "potentialSavingsMinor": 5148,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE",
+        "RULE_3_NCCI_UNBUNDLING"
+      ]
+    },
+    "expectedWithCoverage": null
+  },
+  {
+    "id": "australia",
+    "title": "An Australian GP invoice",
+    "story": "A Sydney clinic charges the same GP consultation twice on one day, priced well above the Medicare Benefits Schedule.",
+    "tests": [
+      "Non-US pricing",
+      "Duplicate charge"
+    ],
+    "thumbnail": "/samples/thumbs/australia.png",
+    "files": [
+      {
+        "label": "GP tax invoice",
+        "path": "/samples/harbourside-invoice.pdf",
+        "kind": "bill"
+      }
+    ],
+    "coverageClauseId": null,
+    "expected": {
+      "countryCode": "AU",
+      "currency": "AUD",
+      "lineCount": 3,
+      "totalBilledMinor": 60000,
+      "patientResponsibilityMinor": 42280,
+      "potentialSavingsMinor": 14995,
+      "ruleIds": [
+        "RULE_1_DUPLICATE_CHARGE",
+        "RULE_2_BENCHMARK_SPIKE"
+      ]
+    },
+    "expectedWithCoverage": null
+  }
+]
