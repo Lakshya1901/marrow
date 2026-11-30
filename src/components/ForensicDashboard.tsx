@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { measure, startTiming } from "@/lib/firebase/perf";
 
-import { ChevronDown } from "lucide-react";
+import { Cloud, ChevronDown, FileUp, ListChecks, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
 import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
 import { SITE } from "@/lib/site";
 import { AUDIT_DISCLAIMER, runDeterministicAudit } from "@/lib/audit/engine";
@@ -25,7 +25,25 @@ import type { ClaimDocument, InferenceRouteSource, PricingScheduleSnapshot } fro
 import { SavedBillCheckIns } from "./ReviewVault";
 import { BillReview } from "./BillReview";
 import { CountryPicker } from "./CountryPicker";
+import { OfflineBanner } from "./OfflineBanner";
 import { SiteHeader } from "./SiteHeader";
+
+const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: FileUp, title: "Upload or photograph your bill", text: "Add a PDF or a clear photo. It is read on this device." },
+  { icon: ShieldCheck, title: "Checked on your device", text: "Marrow looks for duplicate, unbundled and unusually priced charges." },
+  { icon: ListChecks, title: "Leave with a letter and a plan", text: "Get a plain-language summary, an appeal letter and the next steps." },
+];
+
+const ROUTES: { icon: LucideIcon; task: string; where: string; detail: string }[] = [
+  { icon: Smartphone, task: "Read the bill", where: "On your device", detail: "Gemini Nano or local text recognition." },
+  { icon: Smartphone, task: "Explain the findings", where: "Device first", detail: "The cloud is used only if you agree, with personal details removed." },
+  { icon: Cloud, task: "Draft the letter", where: "Cloud", detail: "Personal details are removed before anything is sent." },
+];
+
+const FIREBASE_SERVICES = [
+  ["AI Logic", "ai-logic"], ["App Check", "app-check"], ["Remote Config", "remote-config"], ["Firestore", "firestore"],
+  ["Authentication", "auth"], ["Performance Monitoring", "performance"], ["Hosting", "hosting"],
+] as const;
 
 type PendingReading = {
   input: Parameters<typeof runFeatureAOnDeviceExtraction>[1];
@@ -355,6 +373,7 @@ export function ForensicDashboard() {
       <SiteHeader current="home" onReset={() => { begin(); window.scrollTo(0, 0); }}>
         {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 cursor-pointer underline underline-offset-4">New bill</button>}
       </SiteHeader>
+      <OfflineBanner />
       {firebase?.siteNoticeBanner && <p role="status" className="mt-4 border-l-2 border-brand bg-sheet px-4 py-2 text-sm wrap-anywhere">{firebase.siteNoticeBanner}</p>}
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />
@@ -391,6 +410,67 @@ export function ForensicDashboard() {
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap wrap-anywhere border border-rule bg-sheet p-3">{scanText}</pre>
           </details>}
           {pending && <button type="button" onClick={() => void enableReading(pending)} className="mt-3 min-h-11 self-start rounded-sm border border-rule px-4 text-action hover:bg-sheet">Prepare private device reader (Gemini Nano)</button>}
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="how-heading">
+            <h2 id="how-heading" className="marrow-heading text-2xl sm:text-3xl">How it works</h2>
+            <ol className="mt-6 grid gap-6 sm:grid-cols-3">
+              {STEPS.map(({ icon: Icon, title, text }, index) => (
+                <li key={title} className="border-t-2 border-brand bg-sheet px-5 py-5">
+                  <div className="flex items-center gap-3 text-brand">
+                    <Icon className="size-6 shrink-0" aria-hidden="true" />
+                    <span className="text-sm font-medium">Step {index + 1}</span>
+                  </div>
+                  <h3 className="marrow-heading mt-3 text-lg leading-snug">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="router-heading">
+            <h2 id="router-heading" className="marrow-heading text-2xl sm:text-3xl">The privacy router</h2>
+            <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-muted">The more personal the data, the closer to your device it stays.</p>
+            <ul className="mt-6 border-y border-rule">
+              {ROUTES.map(({ icon: Icon, task, where, detail }) => (
+                <li key={task} className="grid gap-x-6 gap-y-1 border-b border-rule py-4 last:border-b-0 sm:grid-cols-[11rem_9rem_minmax(0,1fr)] sm:items-center">
+                  <span className="font-medium">{task}</span>
+                  <span className="inline-flex items-center gap-2 text-sm text-brand"><Icon className="size-4 shrink-0" aria-hidden="true" />{where}</span>
+                  <span className="text-sm text-muted">{detail}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="review-heading">
+            <h2 id="review-heading" className="marrow-heading text-2xl sm:text-3xl">See a real review</h2>
+            <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-muted">This is the example bill, checked on this device.</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/media/example-review.png" width={1632} height={744} loading="lazy" alt="The example review showing potential savings of $3,982.00 and the charges behind it." className="mt-6 h-auto w-full border border-rule" />
+            <button type="button" onClick={() => openExample()} className="mt-4 min-h-11 rounded-sm bg-brand px-4 font-medium text-paper hover:bg-brand-hover">Open this example</button>
+          </section>
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="firebase-heading">
+            <h2 id="firebase-heading" className="marrow-heading text-2xl sm:text-3xl">Built with Firebase</h2>
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {FIREBASE_SERVICES.map(([name, anchor]) => (
+                <li key={anchor}>
+                  <a href={`/firebase-logic#service-${anchor}`} className="inline-flex min-h-11 items-center rounded-sm border border-rule px-4 text-sm text-action hover:bg-sheet">{name}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="samples-heading">
+            <h2 id="samples-heading" className="marrow-heading text-2xl sm:text-3xl">Sample bills</h2>
+            <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-muted">
+              Don’t have a bill handy? <a href="/samples" className="inline-flex min-h-11 items-center text-brand underline underline-offset-4">Try a realistic sample.</a>
+            </p>
+          </section>
+
+          <section className="mt-14 border-t border-rule pt-8" aria-labelledby="audience-heading">
+            <h2 id="audience-heading" className="marrow-heading text-2xl sm:text-3xl">Who it’s for</h2>
+            <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-muted">Marrow is for patients in the United States who want to compare a hospital bill with their insurer’s statement before they pay. It points out charges worth questioning and helps you ask for a review.</p>
+          </section>
         </section>
       )}
       {reviewClaim && report && (
