@@ -58,6 +58,7 @@ App Check uses limited-use tokens when configured. Remote Config can disable clo
 | [CMS Physician Fee Schedule](../src/data/cms-mpfs.json) and [Clinical Laboratory Fee Schedule](../src/data/cms-clfs.json) | Dated subsets, with the source URL, release ID, currency and service setting stored with the rates |
 | [International snapshots](../src/data/verified-intl-schedules.json) | Selected public benchmarks keyed by country and, where applicable, the local scheme |
 | [CMS coding edits](../src/data/ncci-pairs.json) and [X12 remittance codes](../src/data/carc-rarc.json) | Selected code pairs and adjustment or remark codes |
+| [Multi-visit demo](../src/data/fixtures/sample-cases.ts) | Combines fictional records for a possible duplicate knee MRI, overlapping lab charges and a denied brain MRI. The $3,982 estimate depends on corrections. |
 | [Fictional hospital bill](../src/data/fixtures/duplicate-mri.json) and [insurance statement](../src/data/fixtures/duplicate-mri-eob.json) | Reproducible $1,020 vs. $530 comparison with a $490 possible duplicate |
 | [Other fictional bills](../src/data/fixtures) and [sample policy terms](../src/data/sample-policies.json) | Tests and demonstration scenarios |
 

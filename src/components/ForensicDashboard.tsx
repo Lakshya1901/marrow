@@ -123,7 +123,7 @@ export function ForensicDashboard() {
     setStatus("");
   }
 
-  function openExample(example = SYNTHETIC_SAMPLE_CASES[2].buildClaim) {
+  function openExample(example = buildCombinedExample) {
     begin();
     openClaim(example());
   }
@@ -345,9 +345,9 @@ export function ForensicDashboard() {
               </button>
               <p className="mt-1 text-center text-xs text-muted">PDF or a clear JPG or PNG</p>
               <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium text-brand underline decoration-rule underline-offset-4 hover:decoration-current">
-                Try the $490 example
+                Try the multi-visit example
               </button>
-              <button type="button" onClick={() => openExample(buildCombinedExample)} className="min-h-11 text-sm text-brand underline underline-offset-4">Try the multi-visit bill</button>
+              <button type="button" onClick={() => openExample(SYNTHETIC_SAMPLE_CASES[2].buildClaim)} className="min-h-11 text-sm text-brand underline underline-offset-4">Try the MRI comparison</button>
               <a href="/marrow-sample-bill.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample bill (PDF)</a>
               <a href="/marrow-sample-eob.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample insurance statement (PDF)</a>
             </div>

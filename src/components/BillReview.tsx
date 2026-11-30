@@ -146,7 +146,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const date = duplicate ? serviceDate(duplicate.serviceDate) : "";
   const isCombinedExample = claim.format === "sample" && claim.id === "sample-combined-review";
   const overview = isCombinedExample
-    ? "A single statement covers a knee MRI, an emergency room visit with bloodwork, and a brain MRI. Start with the possible duplicate, then review the other findings."
+    ? "Casey’s hospital rolled three visits into one statement. A knee MRI appears twice, two blood tests may already be included in a panel, and insurance denied a brain MRI."
     : isStatementExample
       ? "Casey’s hospital statement lists one knee MRI twice. The insurer’s explanation of benefits shows a lower amount due."
       : null;
@@ -238,7 +238,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
             <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
               {showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
-                : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
+                : isCombinedExample
+                  ? "This is the most Casey could save if all four listed charges are corrected. The brain MRI makes up most of the estimate and depends on the insurer’s appeal decision."
+                  : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
             </p>
           </figcaption>
           {savingsPercent != null && patientShare != null && (
@@ -261,13 +263,18 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
               </ul>
             </div>
           )}
-          {!showDuplicateOnly && chargesToReview && <details className="mt-4 text-sm">
+          {!showDuplicateOnly && chargesToReview && <details open={isCombinedExample || undefined} className="mt-4 text-sm">
             <summary className="cursor-pointer font-medium">See the charges included</summary>
             <ul className="mt-2 space-y-1">
               {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
                 <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
               </li>)}
             </ul>
+            {isCombinedExample && <div className="mt-3 space-y-2 leading-relaxed text-muted">
+              <p>Ask the billing office to verify the repeat scan and explain whether the calcium and potassium tests were billed separately for a reason.</p>
+              <p>Ask the insurer for the reason it denied the brain MRI. Check the denial against the actual policy and the clinician’s records before appealing.</p>
+              <p>The emergency room charge is worth asking about separately. A published benchmark can help frame that question. The estimate excludes the emergency room charge.</p>
+            </div>}
           </details>}
         </figure>
       )}
