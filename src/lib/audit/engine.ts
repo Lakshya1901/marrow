@@ -52,6 +52,23 @@ function isDateWithinPeriod(dateIso: string, startIso: string, endIso: string): 
   return dateIso >= startIso && dateIso <= endIso;
 }
 
+export function patientChargesToReview(claim: ClaimDocument, report: AuditReport) {
+  if (claim.currency === "XXX") return null;
+  const linesById = new Map(claim.lineItems.map(line => [line.id, line]));
+  const amounts = [];
+  for (const comparison of report.lineComparisons) {
+    if (comparison.reviewableDiscrepancyMinor <= 0) continue;
+    const line = linesById.get(comparison.lineId);
+    if (!line || line.patientRespMinor == null || !Number.isSafeInteger(line.patientRespMinor) ||
+      line.patientRespMinor < 0 || line.patientRespMinor > line.billedMinor) return null;
+    const amount = Math.min(comparison.reviewableDiscrepancyMinor, line.patientRespMinor);
+    if (amount > 0) amounts.push({ line, amount });
+  }
+  const total = amounts.reduce((sum, entry) => sum + entry.amount, 0);
+  if (!total || (claim.patientResponsibilityMinor != null && total > claim.patientResponsibilityMinor)) return null;
+  return { total, amounts };
+}
+
 export function duplicateChargeKey(line: ClaimLineItem): string | null {
   const date = line.serviceDate.trim();
   if (!date) return null;
@@ -247,18 +264,23 @@ export function runDeterministicAudit(
     remainingBilledByLine.set(li.id, Math.max(0, li.billedMinor));
   }
 
-  const allocateDiscrepancy = (lineIds: string[], requestedMinor: number): number => {
+  const remainingReviewableByLine = new Map(remainingBilledByLine);
+  const allocate = (lineIds: string[], requestedMinor: number, remainingByLine: Map<string, number>): number => {
     let remainingRequest = Math.max(0, Math.round(requestedMinor));
     let allocated = 0;
     for (const lid of lineIds) {
       if (remainingRequest <= 0) break;
-      const available = remainingBilledByLine.get(lid) ?? 0;
+      const available = remainingByLine.get(lid) ?? 0;
       const take = Math.min(available, remainingRequest);
-      remainingBilledByLine.set(lid, available - take);
+      remainingByLine.set(lid, available - take);
       allocated += take;
       remainingRequest -= take;
     }
     return allocated;
+  };
+  const allocateDiscrepancy = (lineIds: string[], amount: number, estimatedPriceOnly = false): number => {
+    if (!estimatedPriceOnly) allocate(lineIds, amount, remainingReviewableByLine);
+    return allocate(lineIds, amount, remainingBilledByLine);
   };
 
   const isCompatibleUsClaim = claim.countryCode === "US" && claim.currency === "USD";
@@ -385,7 +407,7 @@ export function runDeterministicAudit(
     if (li.billedMinor * 100 > referenceMinor * thresholdBps) {
       const diffMinor = li.billedMinor - referenceMinor;
       const ratio = li.billedMinor / referenceMinor;
-      const dedupMinor = allocateDiscrepancy([li.id], diffMinor);
+      const dedupMinor = allocateDiscrepancy([li.id], diffMinor, true);
       const flagId = `flag-spike-${spikeCounter++}`;
 
       rawFlags.push({
@@ -464,7 +486,7 @@ export function runDeterministicAudit(
             ? lineMatch.totalBenchmarkMinor - level2BenchmarkMinor
             : Math.round(li.billedMinor * 0.5);
 
-        const dedupMinor = allocateDiscrepancy([li.id], estimatedDiffMinor);
+        const dedupMinor = allocateDiscrepancy([li.id], estimatedDiffMinor, true);
         const flagId = `flag-er-${erCounter++}`;
 
         rawFlags.push({
@@ -622,6 +644,7 @@ export function runDeterministicAudit(
       ratioToBenchmark,
       isPriceSpike,
       potentialDiscrepancyMinor: lineAttributedDiscrepancy,
+      reviewableDiscrepancyMinor: Math.max(0, li.billedMinor) - (remainingReviewableByLine.get(li.id) ?? 0),
       flagIds,
     };
   });

@@ -5,7 +5,7 @@ Marrow helps people check an itemized medical bill and find a specific question 
 ## 30-second quickstart
 
 1. Open the demo in Chrome and choose **Try an example**. [Open Marrow](https://usemarrow.web.app/)
-2. Read the finding. Casey Nguyen, a fictional patient, sees the same knee MRI billed twice. The sample shows $490 in potential savings if the billing office confirms the duplicate.
+2. Read the finding. Casey Nguyen, a fictional patient, sees the same knee MRI billed twice. The combined example shows $3,982 in patient charges worth reviewing, including $490 for the possible duplicate. The downloadable MRI-only bill shows $490 in potential savings if the billing office confirms and removes the duplicate.
 3. Read the processing badge next to the AI explanation. Expand **How we checked** to see the processing details and the published benchmark threshold.
 
 ## Architecture

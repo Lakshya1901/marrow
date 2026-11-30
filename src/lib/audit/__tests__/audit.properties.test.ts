@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { runDeterministicAudit } from "@/lib/audit/engine";
+import { patientChargesToReview, runDeterministicAudit } from "@/lib/audit/engine";
 import { getAllAvailableSchedules, getBundledSchedulesForCountry } from "@/lib/pricing/schedule-registry";
 import {
   findCountryByCodeOrAlias,
@@ -8,7 +8,7 @@ import {
   searchCountryCatalog,
 } from "@/lib/pricing/countries";
 import { detectFacilityCountry } from "@/lib/pricing/country-detector";
-import { SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
+import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
 import type { ClaimDocument } from "@/types/marrow";
 
 function makeBaseUsClaim(lineItems: ClaimDocument["lineItems"], diagnosisCodes: string[] = ["R07.9"]): ClaimDocument {
@@ -294,4 +294,20 @@ describe("Marrow Deterministic Audit Engine — Properties & Coverage", () => {
     expect(report.missingEvidencePrompts.length).toBeGreaterThan(0);
     expect(report.flags.some((f) => f.evidenceStatus === "missing_evidence")).toBe(true);
   });
+});
+
+it("totals patient amounts once per line and excludes benchmark-only charges", () => {
+  const claim = buildCombinedExample();
+  const options = { schedules: getBundledSchedulesForCountry("US") };
+  const review = patientChargesToReview(claim, runDeterministicAudit(claim, options));
+  expect(review?.amounts.map(({ line, amount }) => [line.lineNumber, amount])).toEqual([
+    [3, 49000], [6, 2200], [7, 2000], [8, 345000],
+  ]);
+  expect(review?.total).toBe(398200);
+
+  const duplicateOnly = SYNTHETIC_SAMPLE_CASES.find(example => example.key === "duplicate_mri")!.buildClaim();
+  expect(patientChargesToReview(duplicateOnly, runDeterministicAudit(duplicateOnly, options))?.total).toBe(49000);
+
+  claim.lineItems[2].patientRespMinor = undefined;
+  expect(patientChargesToReview(claim, runDeterministicAudit(claim, options))).toBeNull();
 });

@@ -209,6 +209,7 @@ export interface LineAuditComparison {
   ratioToBenchmark: number | null;
   isPriceSpike: boolean;
   potentialDiscrepancyMinor: number;
+  reviewableDiscrepancyMinor: number;
   flagIds: string[];
 }
 

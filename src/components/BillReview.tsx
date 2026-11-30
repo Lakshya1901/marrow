@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type Ref } from "react";
 import type { FirebaseClientStatus } from "@/lib/firebase/client";
-import { duplicateChargeKey } from "@/lib/audit/engine";
+import { duplicateChargeKey, patientChargesToReview } from "@/lib/audit/engine";
 import samplePolicies from "@/data/sample-policies.json";
 import { buildSanitizedCloudPayload, runFeatureBLineTriage, type NanoAvailabilityState } from "@/lib/ai/hybrid-router";
 import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRouteBPayload, validateSerializedOutboundPayload } from "@/lib/privacy/redactor";
@@ -149,15 +149,10 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         : lead?.evidenceStatus === "missing_evidence"
           ? "The bill doesn’t include enough detail to assess this charge."
           : null;
-  const duplicateShare = duplicate && relevant.every((line) => line.patientRespMinor != null)
-    ? relevant.reduce((total, line) => total + (line.patientRespMinor ?? 0), 0)
-    : undefined;
   const patientShare = claim.patientResponsibilityMinor;
-  const savings = duplicateShare != null && duplicateShare > 0 &&
-    relevant.every((line) => (line.patientRespMinor ?? -1) >= 0 && (line.patientRespMinor ?? 0) <= line.billedMinor) &&
-    (patientShare == null || duplicateShare <= patientShare) && claim.currency !== "XXX"
-    ? duplicateShare
-    : null;
+  const chargesToReview = patientChargesToReview(claim, report);
+  const savings = chargesToReview?.total ?? null;
+  const showDuplicateOnly = chargesToReview?.amounts.length === 1 && chargesToReview.amounts[0].line.id === duplicate?.id;
   const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
   const question = isCombinedExample && duplicate
     ? "I had one knee MRI. Can you check why it appears on lines 1 and 3, and confirm what I owe?"
@@ -212,10 +207,12 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       {savings != null && (
         <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
           <figcaption>
-            <p className="text-sm font-semibold">Potential savings</p>
+            <p className="text-sm font-semibold">{showDuplicateOnly ? "Potential savings" : "Patient charges worth reviewing"}</p>
             <p id="potential-savings" className="marrow-heading mt-1 text-5xl tabular-nums sm:text-6xl">{money(savings, claim.currency)}</p>
             <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
-              This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge.
+              {showDuplicateOnly
+                ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
+                : "This is the portion of your bill tied to the findings below. Any adjustment depends on what your billing office or insurer confirms. Price and ER billing-level estimates are shown separately."}
             </p>
           </figcaption>
           {savingsPercent != null && patientShare != null && (
@@ -225,14 +222,22 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
                 <span className="bg-action" style={{ width: `${savingsPercent}%` }} />
               </div>
               <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted sm:text-sm">
-                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Possible duplicate · {money(savings, claim.currency)}</span>
+                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />{showDuplicateOnly ? "Possible duplicate" : "Charges to review"} · {money(savings, claim.currency)}</span>
                 <span><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Rest of your share · {money(patientShare - savings, claim.currency)}</span>
               </div>
             </div>
           )}
+          {!showDuplicateOnly && chargesToReview && <details className="mt-4 text-sm">
+            <summary className="cursor-pointer font-medium">See the charges included</summary>
+            <ul className="mt-2 space-y-1">
+              {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
+                <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
+              </li>)}
+            </ul>
+          </details>}
         </figure>
       )}
-      {duplicate && savings == null && duplicateShare !== 0 && <p className="mt-5 text-sm text-muted">The possible duplicate is worth checking. We don’t have enough information to estimate how much your balance could change.</p>}
+      {duplicate && savings == null && <p className="mt-5 text-sm text-muted">The possible duplicate is worth checking. We don’t have enough information to estimate how much your balance could change.</p>}
 
       <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
         <div>
