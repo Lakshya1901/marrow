@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type Ref } from "react";
 import type { FirebaseClientStatus } from "@/lib/firebase/client";
+import { duplicateChargeKey } from "@/lib/audit/engine";
 import samplePolicies from "@/data/sample-policies.json";
 import { buildSanitizedCloudPayload, runFeatureBLineTriage, type NanoAvailabilityState } from "@/lib/ai/hybrid-router";
 import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRouteBPayload, validateSerializedOutboundPayload } from "@/lib/privacy/redactor";
@@ -127,7 +128,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const relevant = claim.lineItems.filter((line) => lead?.affectedLineIds.includes(line.id));
   const duplicate = lead?.ruleId === "RULE_1_DUPLICATE_CHARGE" ? relevant[0] : undefined;
   const originalCharge = duplicate && claim.lineItems.find((line) =>
-    line.cptCode.trim().toUpperCase() === duplicate.cptCode.trim().toUpperCase() && line.serviceDate === duplicate.serviceDate,
+    duplicateChargeKey(line) === duplicateChargeKey(duplicate),
   );
   const evidence = originalCharge ? [originalCharge, ...relevant] : relevant;
   const comparison = report.lineComparisons.find((line) => lead?.affectedLineIds.includes(line.lineId))?.benchmark;
@@ -187,7 +188,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     }
   }
 
-  const visibleTriage = triage?.report === report ? triage.result : null;
+  const visibleTriage = triage?.report.countryCode === report.countryCode ? triage?.result : null;
   const processingSource = visibleTriage?.inferenceSource ?? source ?? "deterministic";
   return (
     <section aria-label="Bill review">
@@ -252,6 +253,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <section className="bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
           <h2 id="review-action" className="text-base font-semibold">What to ask {recipient}</h2>
           <p className="mt-3 leading-relaxed">{question}</p>
+        {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
           <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
             Start resolving this bill
           </a>
@@ -264,7 +266,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
         <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
-        <PacketExporter key={report.generatedAtIso} claim={claim} report={report} ai={ai} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} />
+        <PacketExporter key={claim.id} claim={claim} report={report} ai={ai} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} />
         <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Insurance policy clause (optional)</summary>
           <p className="mb-3 text-muted">Choose a sample clause only if it reflects your plan, or paste an excerpt to use when you request online wording. The local audit matches the listed policy rules.</p>
@@ -330,7 +332,6 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         {report.scheduleProvenance.map((entry) => <p key={entry.releaseId} className="my-2 text-sm text-muted">
           <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className="text-action underline">{entry.scheduleName}</a> · {entry.releaseId} · {entry.effectivePeriod}{entry.isBundledSnapshot ? " · Saved release" : ""}
         </p>)}
-        {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
         <details className="my-3">
           <summary className="cursor-pointer py-2 text-sm text-action">Technical details</summary>
           <p className="py-2 text-sm text-muted">Billing review score {report.riskScore}/100</p>

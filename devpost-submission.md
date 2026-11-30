@@ -26,7 +26,7 @@ Antigravity helped build the first version. Codex helped turn the original audit
 
 ## Judge instructions
 
-Open Marrow in Chrome and choose **Try an example**. Review the two MRI lines and the $490 estimate. Open **How we checked** to see the observed processing route and **How we protect your details** to inspect the planned outbound fields. Choose **Start resolving this bill** to edit the draft or download a PDF.
+Open Marrow in Chrome. Choose **Download sample bill (PDF)** and upload it with **Check my bill**, or choose **Try an example**. Review the two MRI lines and the $490 estimate. Open **How we checked** to see the observed processing route and **How we protect your details** to inspect the planned outbound fields. Choose **Start resolving this bill** to edit the draft or download a PDF.
 
 ## Recording plan (2:55)
 
@@ -40,4 +40,4 @@ Capture the combined review, both observed inference badges, and the privacy pay
 
 ## Release status
 
-The example, PDF scanning, dated benchmark comparisons and letter export work on free Firebase Hosting. The deployed cloud fallback returned an explanation with a valid production App Check token. A successful Gemini Nano run still needs verification on supported Chrome. The filing and email features prepare a handoff for the user. The final YouTube link and Devpost registration and submission remain pending.
+The example, PDF scanning, dated benchmark comparisons and letter export work on free Firebase Hosting. The deployed cloud fallback returned an explanation at the public URL. Production App Check verification on this hostname remains pending. A successful Gemini Nano run still needs verification on supported Chrome. The filing and email features prepare a handoff for the user. The final YouTube link and Devpost registration and submission remain pending.

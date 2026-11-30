@@ -26,13 +26,20 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
   opening: string;
   policyClauses: string[];
 }) {
-  const [kind, setKind] = useState(initialKind);
-  const [message, setMessage] = useState(opening);
+  const [selectedKind, setKind] = useState(initialKind);
+  const kind = selectedKind === "state_regulator" && report.countryCode !== "US" ? initialKind : selectedKind;
+  const [editedMessage, setEditedMessage] = useState<string | null>(null);
   const [draft, setDraft] = useState<AiDraftResult | null>(null);
   const [draftStatus, setDraftStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const draftRequest = useRef(0);
   const [email, setEmail] = useState("");
+  const prose = draft && { hospital_dispute: draft.disputeNarrative, insurer_appeal: draft.appealNarrative, state_regulator: draft.regulatorNarrative }[kind];
+  const message = editedMessage ?? prose ?? (kind === initialKind ? opening : {
+    hospital_dispute: "Please review the following charges and confirm what I owe.",
+    insurer_appeal: "Please review how my plan applied coverage to these charges and explain your decision.",
+    state_regulator: "Please review how my insurer handled the charges below.",
+  }[kind]);
   const isExample = claim.format === "sample";
   const isComplaint = kind === "state_regulator";
   const subject = kind === "insurer_appeal" ? "Request to review my claim" : "Request to review my medical bill";
@@ -51,16 +58,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
     "Thank you.",
   ].filter(Boolean).join("\n\n");
   const mailto = `mailto:${encodeURIComponent(email.trim()).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(emailBody)}`;
-  useEffect(() => {
-    setKind(initialKind);
-    setMessage(opening);
-    setDraft(null);
-    setEmail("");
-    setBusy(false);
-    setDraftStatus("");
-    return () => { draftRequest.current += 1; };
-  }, [initialKind, opening, report]);
-  const prose = draft && { hospital_dispute: draft.disputeNarrative, insurer_appeal: draft.appealNarrative, state_regulator: draft.regulatorNarrative }[kind];
+  useEffect(() => () => { draftRequest.current += 1; }, []);
   const safeFilename = `marrow-${kind}`;
 
   async function suggestText() {
@@ -95,8 +93,20 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
       {isComplaint && <p className="max-w-[66ch] text-sm leading-relaxed text-muted">If your insurer hasn’t resolved the issue, prepare a complaint for the state insurance department. Add what happened when you contacted your insurer, including any written response.</p>}
       <div>
         <label htmlFor="letter-message" className="text-sm font-medium">{isComplaint ? "What happened" : "Your message"}</label>
-        <textarea id="letter-message" rows={5} value={message} onChange={(event) => setMessage(event.target.value)}
+        <textarea id="letter-message" rows={5} value={message} onChange={(event) => setEditedMessage(event.target.value)}
           className="mt-1 block w-full resize-y rounded-sm border border-rule bg-paper p-3 text-sm leading-relaxed" />
+      </div>
+      <div className="text-sm">
+        <button type="button" onClick={() => void suggestText()} disabled={!ai || busy}
+          className="min-h-11 text-action underline underline-offset-4 disabled:text-muted disabled:no-underline">Suggest wording online</button>
+        {!ai && <p className="text-xs text-muted">Firebase is unconfigured. You can still edit and download the letter.</p>}
+        {ai && policyClauses.length > 0 && <p className="text-xs text-muted">Applied coverage terms are included when you request wording online.</p>}
+        {draftStatus && <p role="status" className="text-muted">{draftStatus}</p>}
+        {draft && prose && <div className="mt-2 space-y-2">
+          <InferenceRouteBadge source={draft.inferenceSource} />
+          <p className="whitespace-pre-wrap text-muted">{prose}</p>
+          <button type="button" className="min-h-11 text-action hover:underline" onClick={() => setEditedMessage(prose)}>Use this wording</button>
+        </div>}
       </div>
       {!isComplaint && (
         <div>
@@ -134,16 +144,6 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           <button type="button" className="min-h-11 text-action hover:underline" onClick={() => triggerFileDownload(`${safeFilename}.md`, buildPacketMarkdown(kind, claim, report, letterMessage), "text/markdown;charset=utf-8")}>Download Markdown</button>
           {claim.x12Meta && <button type="button" className="min-h-11 text-action hover:underline" onClick={() => triggerFileDownload("marrow-claim.x12", serializeClaimDocumentToX12(claim), "text/plain;charset=utf-8")}>Download claim file</button>}
         </div>
-        <button type="button" onClick={() => void suggestText()} disabled={!ai || busy}
-          className="min-h-11 text-action underline underline-offset-4 disabled:text-muted disabled:no-underline">Suggest wording online</button>
-        {!ai && <p className="text-xs text-muted">Firebase is unconfigured. You can still edit and download the letter.</p>}
-        {ai && policyClauses.length > 0 && <p className="text-xs text-muted">Applied coverage terms are included when you request wording online.</p>}
-        {draftStatus && <p role="status" className="text-muted">{draftStatus}</p>}
-        {draft && prose && <div className="mt-2 space-y-2">
-          <InferenceRouteBadge source={draft.inferenceSource} />
-          <p className="whitespace-pre-wrap text-muted">{prose}</p>
-          <button type="button" className="min-h-11 text-action hover:underline" onClick={() => setMessage(prose)}>Use this wording</button>
-        </div>}
       </details>
     </div>
   );

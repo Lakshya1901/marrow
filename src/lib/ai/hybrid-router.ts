@@ -61,12 +61,12 @@ function getChromeLanguageModel(): ChromeLanguageModelGlobal | undefined {
   return win.LanguageModel ?? win.ai?.languageModel;
 }
 
-export async function checkOnDeviceNanoAvailability(): Promise<NanoAvailabilityState> {
+export async function checkOnDeviceNanoAvailability(needsImages = false): Promise<NanoAvailabilityState> {
   const api = getChromeLanguageModel();
   if (!api?.availability) return "unavailable";
   try {
     const status = await api.availability({
-      expectedInputs: [{ type: "text", languages: ["en"] }],
+      expectedInputs: [{ type: "text", languages: ["en"] }, ...(needsImages ? [{ type: "image" }] : [])],
       expectedOutputs: [{ type: "text", languages: ["en"] }],
     });
     if (
@@ -170,7 +170,8 @@ export async function runFeatureAOnDeviceExtraction(
     };
   }
 
-  const nanoState = await checkOnDeviceNanoAvailability();
+  const hasImages = Boolean(input.inlineImages?.length);
+  const nanoState = await checkOnDeviceNanoAvailability(hasImages);
   if (nanoState !== "available") {
     return {
       ok: false,
@@ -200,7 +201,7 @@ export async function runFeatureAOnDeviceExtraction(
       createOptions: {
         expectedInputs: [
           { type: "text", languages: ["en"] },
-          { type: "image" },
+          ...(hasImages ? [{ type: "image" as const }] : []),
         ],
         expectedOutputs: [{ type: "text", languages: ["en"] }],
       },
@@ -209,8 +210,8 @@ export async function runFeatureAOnDeviceExtraction(
 
   const extractionInstruction = [
     "Extract medical bill line items and metadata into strict JSON matching:",
-    '{"title":string,"currency":string,"serviceDateStart":"YYYY-MM-DD","facility":{"name":string,"city":string,"regionOrState":string,"postalCode":string,"countryCode":string},"patient":{"fullName":string,"dateOfBirth":string,"ssn":string,"phone":string,"email":string,"streetAddress":string,"memberId":string,"policyId":string,"accountNumber":string},"payer":{"name":string},"diagnosisCodes":string[],"lineItems":[{"cptCode":string,"description":string,"modifiers":string[],"units":number,"billedMinor":number,"serviceDate":"YYYY-MM-DD","setting":"facility"|"non_facility"|"laboratory","diagnosisCodes":string[],"carcCodes":string[],"rarcCodes":string[]}]}',
-    "Transcribe only facts shown on the bill. Use the stated three-letter currency and leave an unknown date or currency blank. Never infer country from a patient address or a currency symbol. Represent amounts in integer minor units.",
+    '{"title":string,"currency":string,"patientResponsibilityMinor":number|null,"serviceDateStart":"YYYY-MM-DD","facility":{"name":string,"city":string,"regionOrState":string,"postalCode":string,"countryCode":string},"patient":{"fullName":string,"dateOfBirth":string,"ssn":string,"phone":string,"email":string,"streetAddress":string,"memberId":string,"policyId":string,"accountNumber":string},"payer":{"name":string},"diagnosisCodes":string[],"lineItems":[{"cptCode":string,"description":string,"modifiers":string[],"units":number,"billedMinor":number,"patientRespMinor":number|null,"serviceDate":"YYYY-MM-DD","setting":"facility"|"non_facility"|"laboratory","diagnosisCodes":string[],"carcCodes":string[],"rarcCodes":string[]}]}',
+    "Transcribe only facts shown on the bill. Use the stated three-letter currency and leave an unknown date or currency blank. Never infer country from a patient address or a currency symbol. Represent amounts in integer minor units. Only extract patient responsibility from explicitly labeled amounts and use null when missing. For OCR input, preserve the text’s amounts and leave unclear values unknown.",
   ].join("\n");
 
   try {

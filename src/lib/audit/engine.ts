@@ -52,6 +52,16 @@ function isDateWithinPeriod(dateIso: string, startIso: string, endIso: string): 
   return dateIso >= startIso && dateIso <= endIso;
 }
 
+export function duplicateChargeKey(line: ClaimLineItem): string | null {
+  const date = line.serviceDate.trim();
+  if (!date) return null;
+  const code = line.cptCode.trim().toUpperCase();
+  if (code) return JSON.stringify([date, "code", code]);
+  const description = line.description.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (!description || /^(?:billed service|service|unknown)$/.test(description)) return null;
+  return JSON.stringify([date, "description", description]);
+}
+
 function formatMoney(minor: number, currency: string): string {
   const symbol =
     currency === "USD"
@@ -255,11 +265,11 @@ export function runDeterministicAudit(
   const missingEvidencePrompts: string[] = [];
 
   // RULE 1: Duplicate / Phantom Charge — identical (cptCode, serviceDate) without modifier 59, 76, or 91
-  if (isCompatibleUsClaim) {
+  {
     const groups = new Map<string, ClaimLineItem[]>();
     for (const li of claim.lineItems) {
-      if (!li.cptCode.trim() || !li.serviceDate.trim()) continue;
-      const key = `${li.cptCode.trim().toUpperCase()}__${li.serviceDate.trim()}`;
+      const key = duplicateChargeKey(li);
+      if (!key) continue;
       const list = groups.get(key) ?? [];
       list.push(li);
       groups.set(key, list);
@@ -275,6 +285,7 @@ export function runDeterministicAudit(
       if (unexemptDuplicates.length === 0) continue;
 
       const cpt = group[0].cptCode.trim().toUpperCase();
+      const service = cpt ? `CPT ${cpt}` : group[0].description;
       const dos = group[0].serviceDate;
       const duplicateTotalMinor = unexemptDuplicates.reduce((s, l) => s + l.billedMinor, 0);
       const affectedIds = unexemptDuplicates.map((l) => l.id);
@@ -285,12 +296,12 @@ export function runDeterministicAudit(
         id: flagId,
         ruleId: "RULE_1_DUPLICATE_CHARGE",
         severity: "critical",
-        title: `Duplicate Billing Detected — CPT ${cpt}`,
-        forensicSummary: `Potential duplicate charge: CPT ${cpt} appears ${group.length} times on ${dos} without a distinct repeat-procedure modifier (59, 76, or 91), representing ${formatMoney(duplicateTotalMinor, claim.currency)} in duplicate charges.`,
+        title: `Duplicate Billing Detected — ${service}`,
+        forensicSummary: `Potential duplicate charge: ${service} appears ${group.length} times on ${dos} without a distinct repeat-procedure modifier (59, 76, or 91), representing ${formatMoney(duplicateTotalMinor, claim.currency)} in duplicate charges.`,
         evidenceStatus: "confirmed_evidence",
         affectedLineIds: affectedIds,
         citedCodes: {
-          cptCodes: [cpt],
+          cptCodes: cpt ? [cpt] : [],
         },
         discrepancyMinor: duplicateTotalMinor,
         deduplicatedDiscrepancyMinor: dedupMinor,

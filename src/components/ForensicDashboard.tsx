@@ -134,7 +134,16 @@ export function ForensicDashboard() {
       });
       if (request.current !== token) return;
       const text = [rawText, ...texts].filter(Boolean).join("\n");
-      const claimFromScan = parseTextBillToClaimDocument(text, filename, { fromScan: true });
+      const service = firebase ?? await initializeMarrowFirebase();
+      let extracted = null;
+      if (text && service.ai && await checkOnDeviceNanoAvailability() === "available") {
+        if (request.current !== token) return;
+        setStatus("Reading the scanned text on this device…");
+        const result = await runFeatureAOnDeviceExtraction(service.ai, { filename, rawText: text }).catch(() => null);
+        if (result?.ok && result.claim?.lineItems.length) extracted = result;
+      }
+      if (request.current !== token) return;
+      const claimFromScan = extracted?.claim ?? parseTextBillToClaimDocument(text, filename, { fromScan: true });
       if (!claimFromScan.lineItems.length) {
         setScanText(text);
         setStatus(text ? "The scanner read some text but found no clear itemized charges. Review the text below or try a clearer copy."
@@ -148,7 +157,7 @@ export function ForensicDashboard() {
         reason: "Some pages could not be scanned or some charges were unclear.",
         omittedPagesOrLines: omittedPages + (claimFromScan.extractionIncomplete?.omittedPagesOrLines ?? 0),
       };
-      openClaim({ ...claimFromScan, extractionMethod: "local_ocr", format: /\.pdf$/i.test(filename) ? "pdf" : "image" });
+      openClaim({ ...claimFromScan, extractionMethod: "local_ocr", format: /\.pdf$/i.test(filename) ? "pdf" : "image" }, extracted?.inferenceSource ?? null);
     } catch {
       if (request.current === token && !controller.signal.aborted) {
         setStatus("The private scanner couldn’t start. Reload Marrow or try a PDF with selectable text.");
@@ -161,7 +170,7 @@ export function ForensicDashboard() {
     const availability = await checkOnDeviceNanoAvailability();
     if (request.current !== token) return;
     setNano({ state: availability, percent: 0, busy: false });
-    if (reading.input.inlineImages?.length && (!service.ai || availability !== "available" || reading.input.rawText)) {
+    if (reading.input.inlineImages?.length && (!service.ai || availability !== "available" || reading.input.rawText || await checkOnDeviceNanoAvailability(true) !== "available")) {
       await readWithOcr(reading, token);
       return;
     }
@@ -246,11 +255,8 @@ export function ForensicDashboard() {
         if (!pdf.isScannedFallback && pdf.extractedText) {
           reading.input.rawText = pdf.extractedText;
           if (!reading.input.inlineImages) {
-            parsed = parseClaimContent(pdf.extractedText, { filename: `${filename}.txt`, title: filename });
-            if (!parsed.lineItems.length) {
-              const textReading = parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true });
-              parsed = { ...textReading, format: "pdf" };
-            }
+            const textReading = parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true });
+            parsed = { ...textReading, format: "pdf" };
           }
         }
       } else if (/\.(png|jpe?g)$/.test(lower) || /image\/(png|jpeg)/.test(file.type)) {
@@ -332,6 +338,7 @@ export function ForensicDashboard() {
               <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium text-brand underline decoration-rule underline-offset-4 hover:decoration-current">
                 Try an example
               </button>
+              <a href="/marrow-sample-bill.pdf" download className="text-center text-sm text-brand underline underline-offset-4">Download sample bill (PDF)</a>
             </div>
           </div>
           <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. A summary with personal details removed may be processed online to explain a finding.</p>
@@ -351,7 +358,7 @@ export function ForensicDashboard() {
       )}
       {reviewClaim && report && (
         <div className="flex-1 py-8 sm:py-12">
-          <BillReview key={`${reviewClaim.id}:${country}:${selectedScheme}:${report.multiplierThreshold}:${report.scheduleProvenance.map((entry) => entry.releaseId).join(",")}`}
+          <BillReview key={reviewClaim.id}
             claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
             nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote}
             onPolicyChange={(policyClauseIds, customPolicyClauseText) =>

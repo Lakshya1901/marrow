@@ -190,7 +190,7 @@ export function parseTextBillToClaimDocument(
   const payerName = matchField(/^(?:Payer|Insurer|Insurance)\s*:\s*(.+)$/i);
 
   const facilityName = matchField(/^(?:Facility|Provider|Hospital|Clinic)\s*:\s*(.+)$/i);
-  const facilityAddressRaw = matchField(/^(?:Facility\s*Address|Service\s*Location|Treating\s*Address)\s*:\s*(.+)$/i);
+  const facilityAddressRaw = matchField(/^(?:Facility\s*Address|Service\s*Location|Treating\s*Address|Billing\s*Office)\s*:\s*(.+)$/i);
   const explicitServiceCountry = matchField(/^(?:Service\s*Country|Country\s*of\s*(?:Care|Service))\s*:\s*(.+)$/i);
   const currencyMatch = matchField(/^Currency\s*:\s*([A-Z]{3})$/i);
 
@@ -211,6 +211,15 @@ export function parseTextBillToClaimDocument(
         facilityCountryCode = tail;
       }
     }
+  }
+
+  const headerAddress = facilityAddressRaw ?? lines.slice(0, 18)
+    .filter((line) => !/^(?:patient|member|subscriber|home|account)\b/i.test(line))
+    .find((line) => /,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\s*$/i.test(line));
+  const usPostal = headerAddress?.match(/\b([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/i);
+  if (usPostal) {
+    facilityState ??= usPostal[1].toUpperCase();
+    facilityPostal ??= usPostal[2];
   }
 
   const facility: FacilityLocation = {
@@ -256,10 +265,14 @@ export function parseTextBillToClaimDocument(
     if (/^(?:DOB|SSN|Phone|Email|Patient|Member|Policy|Account|Total|Amount\s*Due|Facility|Payer)/i.test(line)) {
       continue;
     }
+    const hasLabeledShare = options.fromScan && amounts.length === 2 &&
+      /\bbilled\s*:?\s*$/i.test(line.slice(0, amounts[0].index)) &&
+      /\b(?:your share|patient responsibility)\s*:?\s*$/i.test(line.slice(0, amounts[1].index)) &&
+      !amounts[1].groups?.sign;
     if (options.fromScan) {
-      if (/^(?:sub[ -]?total|(?:bill|grand)\s+total|balance|previous\s+balance|amount|insurance|pay(?:ment|ments|\s+by)|adjustment|discount|tax|copay|deductible|statement|invoice|service\s+date|provider|hospital|clinic)\b/i.test(line) ||
+      if (/^(?:sub[ -]?total|(?:bill|grand)\s+total|balance|previous\s+balance|amount|insurance|pay(?:ment|ments|\s+by)|adjustment|discount|tax|copay|deductible|statement|invoice|service\s+date|provider|hospital|clinic|billing office)\b/i.test(line) ||
         !/\p{L}/u.test(codeText.replace(codeMatch?.[0] ?? "", ""))) continue;
-      if (amounts.length !== 1 || moneyMatch.groups?.sign || /[-−)]\s*$/.test(line)) {
+      if ((!hasLabeledShare && amounts.length !== 1) || moneyMatch.groups?.sign || /[-−)]\s*$/.test(line)) {
         ambiguousCharges += 1;
         continue;
       }
@@ -267,6 +280,7 @@ export function parseTextBillToClaimDocument(
 
     const cptCode = codeMatch?.[1].toUpperCase() ?? "";
     const billedMinor = parseMoneyStringToMinor(moneyMatch[options.fromScan ? 2 : 1]);
+    const share = hasLabeledShare ? parseMoneyStringToMinor(amounts[1][2]) : undefined;
     const serviceDate = dateMatch?.[1] ?? defaultServiceDate;
 
     const modMatch = line.match(/\b(?:Mod(?:ifiers?)?)[:\s]+([A-Z0-9]{2}(?:[\s,]+[A-Z0-9]{2})*)/i);
@@ -284,6 +298,7 @@ export function parseTextBillToClaimDocument(
     const description = line
       .replace(dateMatch?.[0] ?? "", "")
       .replace(moneyMatch[0], "")
+      .replace(hasLabeledShare ? /\bBilled\s*:?\s*|\b(?:Your share|Patient responsibility)\s*:?[^|]*$/gi : /$^/, "")
       .replace(options.fromScan ? codeMatch?.[0] ?? "" : "", "")
       .replace(/\b(?:CPT|HCPCS|Mod(?:ifiers?)?|Units?|Qty|Dx|CARC|RARC)\b[:\s]*/gi, "")
       .replace(/\|/g, " ")
@@ -299,6 +314,7 @@ export function parseTextBillToClaimDocument(
       modifiers,
       units,
       billedMinor,
+      patientRespMinor: share != null && share <= billedMinor ? share : undefined,
       serviceDate,
       setting: /office|clinic/i.test(line) ? "non_facility" : /lab|panel|assay|blood/i.test(line) ? "laboratory" : "facility",
       diagnosisCodes: lineDxMatches.length > 0 ? lineDxMatches.map((d) => d.toUpperCase()) : Array.from(claimDiagnoses),

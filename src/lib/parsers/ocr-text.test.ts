@@ -1,3 +1,4 @@
+import { runDeterministicAudit } from "@/lib/audit/engine";
 import { describe, expect, it } from "vitest";
 import { parseTextBillToClaimDocument } from "./text-json";
 
@@ -30,4 +31,28 @@ describe("bill text from OCR", () => {
     expect(claim.currency).toBe("XXX");
     expect(claim.lineItems).toHaveLength(1);
   });
+});
+
+it("reads labeled shares and identifies the billing-office country", () => {
+  const parsed = parseTextBillToClaimDocument([
+    "Billing Office: 210 Market Plaza, Austin, TX 78701",
+    "2026-10-19 CPT 73721 Knee MRI Billed $980.00 Your share $490.00",
+    "2026-10-19 CPT 73721 Knee MRI Billed $980.00 Your share $0.00",
+  ].join("\n"), "test bill", { fromScan: true });
+  expect(parsed.countryCode).toBe("US");
+  expect(parsed.currency).toBe("USD");
+  expect(parsed.lineItems.map(line => [line.billedMinor, line.patientRespMinor])).toEqual([[98000, 49000], [98000, 0]]);
+});
+
+
+it("flags same-day duplicates without a recognized country or currency", () => {
+  const parsed = parseTextBillToClaimDocument([
+    "2026-10-19 Knee MRI $980.00",
+    "2026-10-19 knee MRI $980.00",
+    "2026-10-20 Knee MRI $980.00",
+  ].join("\n"), "test bill", { fromScan: true });
+  expect(parsed.countryCode).toBeNull();
+  expect(parsed.currency).toBe("XXX");
+  const report = runDeterministicAudit(parsed);
+  expect(report.flags.find(flag => flag.ruleId === "RULE_1_DUPLICATE_CHARGE")?.affectedLineIds).toEqual([parsed.lineItems[1].id]);
 });

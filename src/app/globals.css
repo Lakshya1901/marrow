@@ -41,14 +41,15 @@ body {
 }
 
 .marrow-select {
+  -webkit-appearance: none;
   appearance: none;
-  height: 2.75rem;
-  padding: 0 2.25rem 0 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 2.25rem 0.625rem 0.75rem;
   border: 1px solid var(--color-rule);
   border-radius: 0.25rem;
   background: var(--color-paper);
   color: var(--color-ink);
-  line-height: normal;
+  background-image: none;
 }
 
 .marrow-select-icon {
