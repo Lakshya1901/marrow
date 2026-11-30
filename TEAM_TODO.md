@@ -33,8 +33,8 @@ Things only the team can do. Check each off before submitting.
 
 ## Demo video
 
-- [ ] Record the video from the shot list in devpost-submission.md. Keep it under 3 minutes.
-- [ ] Upload it and copy the URL.
+- [x] Record the video from the shot list in devpost-submission.md. Keep it under 3 minutes.
+- [x] Upload it: https://youtu.be/AXqStVTk2ng
 - [ ] Set `NEXT_PUBLIC_DEMO_VIDEO_URL` in the build environment and rebuild and redeploy.
 - [ ] Add a Demo video badge in README.md (there is a comment where it goes).
 - [ ] Paste the URL into Devpost.

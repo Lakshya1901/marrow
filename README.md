@@ -8,14 +8,14 @@ Marrow checks a medical bill for billing errors in your browser. Then it uses Fi
 [![CI](https://github.com/Lakshya1901/marrow/actions/workflows/ci.yml/badge.svg)](https://github.com/Lakshya1901/marrow/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Built with Firebase AI Logic](https://img.shields.io/badge/Built%20with-Firebase%20AI%20Logic-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/docs/ai-logic)
-<!-- TEAM: once the demo video is public, add a "Demo video" badge here, e.g.
-[![Demo video](https://img.shields.io/badge/Demo%20video-watch-red)](YOUR_VIDEO_URL) -->
+[![Demo video](https://img.shields.io/badge/Demo%20video-watch-red?logo=youtube)](https://youtu.be/AXqStVTk2ng)
 
 ## Judge in 30 seconds
 
-1. Open the example: go to [usemarrow.web.app](https://usemarrow.web.app) and choose "Try an example".
-2. Try the [sample bills](https://usemarrow.web.app/samples): nine fictional bills, each with a known expected result.
-3. Read the [Firebase logic page](https://usemarrow.web.app/firebase-logic): what Firebase changed, the judges table and architecture diagrams.
+1. Watch the [2:54 demo video](https://youtu.be/AXqStVTk2ng).
+2. Open the example: go to [usemarrow.web.app](https://usemarrow.web.app) and choose "Try an example".
+3. Try the [sample bills](https://usemarrow.web.app/samples): nine fictional bills, each with a known expected result.
+4. Read the [Firebase logic page](https://usemarrow.web.app/firebase-logic): what Firebase changed, the judges table and architecture diagrams.
 
 <!-- TEAM: add a screenshot of a finished review at docs/media/review.png, then show it here with:
 ![A Marrow review](docs/media/review.png) -->
