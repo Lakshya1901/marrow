@@ -1,0 +1,13 @@
+flowchart TB
+  Bill["Raw bill<br/>names, IDs, dates"] --> A["ONLY_ON_DEVICE<br/>Gemini Nano, or the local parser<br/>No cloud fallback"]
+  A --> Rules["Rules engine<br/>computes flags and amounts"]
+  Rules --> Redact["De-identify<br/>codes, line numbers, rule IDs"]
+  Redact --> Guard{"Privacy validators<br/>pass?"}
+  Guard -->|no| Blocked["Cloud call blocked"]
+  Guard -->|yes| B["PREFER_ON_DEVICE<br/>explain each flagged charge"]
+  Guard -->|"yes, patient asks"| C["ONLY_IN_CLOUD<br/>suggest letter wording"]
+  B -->|"Nano answers"| Device["Explanation from the device"]
+  B -->|"Nano unavailable"| Consent{"Cloud help on and<br/>patient consented?"}
+  Consent -->|no| Stay["Nothing leaves the device"]
+  Consent -->|yes| Cloud["Cloud Gemini explains"]
+  C --> Edit["Patient edits the letter<br/>before downloading"]
