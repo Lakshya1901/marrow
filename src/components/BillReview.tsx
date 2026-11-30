@@ -91,8 +91,9 @@ function ChargeBreakdown({ lines, currency }: { lines: ClaimLineItem[]; currency
   );
 }
 
-export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onScheduleRefresh, onPolicyChange }: {
+export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onScheduleRefresh, onPolicyChange, uploadedStatement }: {
   claim: ClaimDocument;
+  uploadedStatement?: InsuranceStatement;
   report: AuditReport;
   firebase: FirebaseClientStatus | null;
   nano: { state: NanoAvailabilityState; percent: number; busy: boolean };
@@ -109,7 +110,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const isStatementExample = claim.format === "sample" && claim.id === sampleEob.forBill;
   const [statement, setStatement] = useState<InsuranceStatement>(() => isStatementExample
     ? sampleEob
-    : { patientShareMinor: null, paidMinor: null, confirmed: false });
+    : uploadedStatement ?? { patientShareMinor: null, paidMinor: null, confirmed: false });
   const [enteredHospitalShare, setEnteredHospitalShare] = useState<number | null>(null);
   const [policyIds, setPolicyIds] = useState(claim.policyClauseIds);
   const [excerpt, setExcerpt] = useState(claim.customPolicyClauseText ?? "");
@@ -230,6 +231,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       {claim.format !== "edi_835" && <InsuranceComparison currency={claim.currency} hospitalShare={patientShare} hospitalShareFromBill={claim.patientResponsibilityMinor ?? null} statement={statement}
         onChange={(next, hospitalShare) => { setStatement(next); setEnteredHospitalShare(hospitalShare); }} />}
 
+      {claim.lineItems.some((line) => line.carcCodes.includes("PR-242")) && <p className="mb-4 text-sm leading-relaxed text-muted">
+        The insurer used code PR-242. Ask the insurer to verify the provider’s network status and explain the amount assigned to you.
+      </p>}
       {savings != null && (
         <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
           <figcaption>

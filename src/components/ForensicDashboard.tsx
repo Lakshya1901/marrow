@@ -16,6 +16,7 @@ import {
 import { initializeMarrowFirebase, type FirebaseClientStatus } from "@/lib/firebase/client";
 import { parseClaimContent, parseTextBillToClaimDocument } from "@/lib/parsers";
 import { recognizeBillImages } from "@/lib/parsers/ocr-client";
+import { parsePdfBillSections, type PdfBillSection } from "@/lib/parsers/pdf-tables";
 import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
 import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
 import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
@@ -32,6 +33,7 @@ export function ForensicDashboard() {
   const [firebase, setFirebase] = useState<FirebaseClientStatus | null>(null);
   const [nano, setNano] = useState<{ state: NanoAvailabilityState; percent: number; busy: boolean }>({ state: "checking", percent: 0, busy: false });
   const [scheduleNote, setScheduleNote] = useState("");
+  const [billSections, setBillSections] = useState<PdfBillSection[]>([]);
   const [claim, setClaim] = useState<ClaimDocument | null>(null);
   const [schedules, setSchedules] = useState<PricingScheduleSnapshot[]>([]);
   const [source, setSource] = useState<InferenceRouteSource | null>(null);
@@ -106,6 +108,7 @@ export function ForensicDashboard() {
     setScheduleNote("");
     setNano((reader) => ({ ...reader, busy: false }));
     setClaim(null);
+    setBillSections([]);
     setSource(null);
     setShowCountry(false);
     setSkipScheme(false);
@@ -250,6 +253,7 @@ export function ForensicDashboard() {
       const lower = filename.toLowerCase();
       const reading: PendingReading = { input: { filename }, omittedPages: 0 };
       let parsed: ClaimDocument | undefined;
+      let sections: PdfBillSection[] = [];
       if (/\.(json|txt|edi|x12)$/.test(lower)) {
         const content = await file.text();
         parsed = parseClaimContent(content, { filename, title: filename });
@@ -261,8 +265,9 @@ export function ForensicDashboard() {
         if (!pdf.isScannedFallback && pdf.extractedText) {
           reading.input.rawText = pdf.extractedText;
           if (!reading.input.inlineImages) {
-            const textReading = parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true });
-            parsed = { ...textReading, format: "pdf" };
+            sections = parsePdfBillSections(pdf.extractedText, filename);
+            parsed = sections[0]?.claim ??
+              { ...parseTextBillToClaimDocument(pdf.extractedText, filename, { fromScan: true }), format: "pdf" };
           }
         }
       } else if (/\.(png|jpe?g)$/.test(lower) || /image\/(png|jpeg)/.test(file.type)) {
@@ -287,6 +292,7 @@ export function ForensicDashboard() {
           reason: "Some pages or charges could not be read.",
           omittedPagesOrLines: reading.omittedPages + (parsed.extractionIncomplete?.omittedPagesOrLines ?? 0),
         };
+        setBillSections(sections);
         openClaim(parsed);
       } else if (reading.input.rawText || reading.input.inlineImages?.length) {
         await readPrivately(reading, token);
@@ -367,7 +373,21 @@ export function ForensicDashboard() {
       )}
       {reviewClaim && report && (
         <div className="flex-1 py-8 sm:py-12">
+          {billSections.length > 1 && <label className="mb-6 flex flex-wrap items-center gap-3 text-sm font-medium">
+            Document in this PDF
+            <select className="marrow-select" value={reviewClaim.id} onChange={(event) => {
+              const selected = billSections.find((section) => section.claim.id === event.target.value);
+              if (selected) {
+                scheduleRequest.current?.abort();
+                setScheduleNote("");
+                openClaim(selected.claim);
+              }
+            }}>
+              {billSections.map(({ claim }) => <option key={claim.id} value={claim.id}>{claim.title}</option>)}
+            </select>
+          </label>}
           <BillReview key={reviewClaim.id}
+            uploadedStatement={billSections.find((section) => section.claim.id === reviewClaim.id)?.statement}
             claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
             nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote} onScheduleRefresh={() => void refreshRates()}
             onPolicyChange={(policyClauseIds, customPolicyClauseText) =>

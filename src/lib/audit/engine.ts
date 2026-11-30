@@ -497,7 +497,7 @@ export function runDeterministicAudit(
 
       const denialCarcs = li.carcCodes
         .map((c) => c.trim().toUpperCase())
-        .filter((c) => c === "CO-50" || c === "CO-197" || c === "CO-204" || c === "CO-97" || c === "CO-16" || c === "PR-1");
+        .filter((c) => c === "CO-50" || c === "PR-50" || c === "CO-197" || c === "CO-204" || c === "CO-97" || c === "CO-16" || c === "PR-1");
 
       if (denialCarcs.length === 0) continue;
 
