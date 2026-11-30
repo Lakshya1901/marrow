@@ -17,11 +17,31 @@ const comparisons = [
   { name: "Dollar For", url: SITE.dollarFor, use: "Screens patients for hospital financial assistance and helps eligible patients apply.", marrow: "Review specific charges and insurer decisions. Patients can also use Dollar For to check financial assistance." },
 ];
 
-const steps = [
-  ["Read the original on your device", "Open a PDF, photo, or supported billing file. Local parsing and OCR work alongside Gemini Nano through Firebase AI Logic in device-only mode."],
-  ["Check charges and compare statements", "Local rules flag repeated or overlapping charges, departures from a published benchmark, and possible coverage questions. Enter the insurer’s amount from the matching Explanation of Benefits."],
-  ["Choose whether to use AI", "Ask Nano for an explanation on supported Chrome desktop. If you choose online fallback, a validator checks the exact billing summary before Firebase AI Logic tries Nano and can fall back to Gemini Flash Lite."],
-  ["Decide what to share", "Edit a billing dispute, reimbursement claim, or appeal. Download the packet, then send or submit it through the official channel you choose."],
+const stages = [
+  {
+    title: "Read your bill",
+    device: "PDF or photo → itemized charges",
+    service: "Hosting + AI Logic",
+    detail: "Firebase Hosting delivers the app and OCR files. On supported Chrome devices, Firebase AI Logic can use Gemini Nano in device-only mode to read the bill. The browser can also extract PDF text or scan the image with local OCR.",
+  },
+  {
+    title: "Check the charges",
+    device: "Charges + public datasets → findings",
+    service: "Hosted datasets + Remote Config",
+    detail: "Marrow checks for duplicate charges, code pairs typically billed together, rates above published benchmarks, and insurer denial codes. The browser runs the checks against dated public snapshots. Remote Config sets the rate flag threshold. Firestore can provide a public dataset release record, with a bundled record available as a fallback.",
+  },
+  {
+    title: "Explain the findings",
+    device: "Findings → questions you can ask",
+    service: "AI Logic + App Check",
+    detail: "Marrow can explain findings locally. If you allow online fallback, the browser validates a summary of billing codes, amounts and flagged rules. AI Logic prefers Gemini Nano and can fall back to cloud Gemini. App Check verifies requests to the cloud service.",
+  },
+  {
+    title: "Prepare your response",
+    device: "Findings → editable letter and PDF",
+    service: "Optional cloud wording",
+    detail: "You can draft and download a packet in the browser. If you request online wording, the same privacy check limits what is sent to AI Logic in cloud-only mode. Remote Config can disable cloud help. You choose what to send through the billing office or insurer’s official channel.",
+  },
 ];
 
 export default function HowItWorksPage() {
@@ -37,42 +57,34 @@ export default function HowItWorksPage() {
           <h1 className="marrow-heading text-4xl sm:text-6xl">How Marrow works</h1>
           <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">Compare what the hospital asks for with what your insurer says you owe. See the original charges, the checks behind each finding, and what you can share when you’re ready.</p>
         </header>
-        <section aria-labelledby="flow">
-          <h2 id="flow" className="marrow-heading text-3xl">Control flow</h2>
-          <ol className="mt-4 grid gap-4 border-l-2 border-brand pl-4 sm:pl-6">
-            {steps.map(([title, description]) => <li key={title} className="relative border border-rule bg-sheet p-4 before:absolute before:-left-[1.32rem] before:top-5 before:size-2.5 before:rounded-full before:bg-brand sm:before:-left-[1.82rem]">
-              <h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm leading-relaxed text-muted">{description}</p>
-            </li>)}
+        <figure aria-labelledby="flow">
+          <h2 id="flow" className="marrow-heading text-3xl">From bill to response</h2>
+          <figcaption className="mt-2 max-w-[66ch] text-sm leading-relaxed text-muted">
+            Follow the arrows down through your review. Open a Firebase step to see what it handles and what stays in your browser.
+          </figcaption>
+          <div className="mt-5 hidden grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] gap-x-3 text-sm font-semibold text-action sm:grid">
+            <p>In your browser</p><span /><p>Firebase and data</p>
+          </div>
+          <ol className="mt-2">
+            {stages.map(({ title, device, service, detail }, index) => (
+              <li key={title} className="grid items-start gap-x-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]">
+                <div className="border border-rule border-l-4 border-l-brand bg-sheet px-4 py-3">
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="mt-1 text-sm text-muted">{device}</p>
+                </div>
+                <span aria-hidden="true" className="hidden self-start pt-4 text-center text-xl text-action sm:block">↔</span>
+                <details className="ml-4 border-l border-rule bg-paper pl-3 sm:ml-0 sm:border sm:pl-0">
+                  <summary className="cursor-pointer px-3 py-3 text-sm font-medium text-action">{service}</summary>
+                  <div className="px-3 pb-3 text-sm leading-relaxed text-muted">
+                    <p>{detail}</p>
+                    {index === 1 && <a href="#datasets" className="mt-2 inline-block text-action underline underline-offset-4">See dataset sources</a>}
+                  </div>
+                </details>
+                {index < stages.length - 1 && <span aria-hidden="true" className="block py-1 pl-5 text-xl leading-none text-brand sm:col-span-3">↓</span>}
+              </li>
+            ))}
           </ol>
-        </section>
-        <section aria-labelledby="architecture">
-          <h2 id="architecture" className="marrow-heading text-3xl">Architecture</h2>
-          <figure className="mt-4 grid items-start gap-4 sm:grid-cols-2" aria-labelledby="architecture">
-            <div className="h-full border-2 border-brand bg-sheet p-4 sm:p-5">
-              <h3 className="text-lg font-semibold text-brand">On your device</h3>
-              <ul className="mt-2 space-y-2 text-sm leading-relaxed">
-                <li>Original bill → browser parser, local OCR or <strong>Gemini Nano</strong> through Firebase AI Logic</li>
-                <li>Itemized charges and dated datasets → local audit rules</li>
-                <li>Matching insurer statement amounts → local comparison</li>
-                <li>Reviewed evidence → editable letter and downloadable PDF</li>
-              </ul>
-            </div>
-            <div className="h-full border border-rule p-4 sm:p-5">
-              <h3 className="text-lg font-semibold text-action">Firebase services</h3>
-              <ul className="mt-2 space-y-2 text-sm leading-relaxed">
-                <li><strong>Hosting</strong> serves the app, OCR assets and bundled datasets.</li>
-                <li><strong>AI Logic and App Check</strong> handle optional cloud requests after the user chooses and the app validates the summary.</li>
-                <li><strong>Remote Config</strong> tunes the rate flag threshold and can turn off cloud help.</li>
-                <li><strong>Cloud Firestore</strong> can serve a read-only dataset release record. The app has a bundled copy.</li>
-              </ul>
-            </div>
-            <div className="grid gap-3 text-sm font-medium text-action sm:col-span-2 sm:grid-cols-2">
-              <p className="border-l-2 border-rule pl-3">Validated summary → patient chooses online AI → Firebase</p>
-              <p className="border-l-2 border-rule pl-3">Downloaded PDF → patient chooses attachments → official portal</p>
-            </div>
-            <figcaption className="text-sm leading-relaxed text-muted sm:col-span-2">The original and the insurer comparison stay in the browser. Use the official portal to share the evidence you choose.</figcaption>
-          </figure>
-        </section>
+        </figure>
         <section aria-labelledby="datasets">
           <h2 id="datasets" className="marrow-heading text-3xl">The datasets behind each check</h2>
           <p className="my-3 text-sm leading-relaxed text-muted">The example bills, insurance statement, and policy examples are fictional. Published rate snapshots cover selected codes, dates, and jurisdictions. A public rate supports a question about a charge. Your insurer’s statement and plan determine which amounts apply to you.</p>

@@ -319,7 +319,7 @@ export function ForensicDashboard() {
           <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
-          <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
+          {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>}
           <Link href="/how-it-works" prefetch={false} className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
           <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
           <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
@@ -345,11 +345,16 @@ export function ForensicDashboard() {
               </button>
               <p className="mt-1 text-center text-xs text-muted">PDF or a clear JPG or PNG</p>
               <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium text-brand underline decoration-rule underline-offset-4 hover:decoration-current">
-                Try the multi-visit example
+                Try an example
               </button>
-              <button type="button" onClick={() => openExample(SYNTHETIC_SAMPLE_CASES[2].buildClaim)} className="min-h-11 text-sm text-brand underline underline-offset-4">Try the MRI comparison</button>
-              <a href="/marrow-sample-bill.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample bill (PDF)</a>
-              <a href="/marrow-sample-eob.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample insurance statement (PDF)</a>
+              <details className="border-t border-rule text-sm text-action">
+                <summary className="min-h-11 cursor-pointer py-3">More ways to try it</summary>
+                <div className="grid gap-2 pb-2 pl-3">
+                  <button type="button" onClick={() => openExample(SYNTHETIC_SAMPLE_CASES[2].buildClaim)} className="py-2 text-left text-sm text-brand underline underline-offset-4">Try the MRI comparison</button>
+                  <a href="/marrow-sample-bill.pdf" download className="py-2 text-sm text-brand underline underline-offset-4">Sample bill (PDF)</a>
+                  <a href="/marrow-sample-eob.pdf" download className="py-2 text-sm text-brand underline underline-offset-4">Sample insurance statement (PDF)</a>
+                </div>
+              </details>
             </div>
           </div>
           <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. You choose whether to request online AI help or share a claim packet.</p>
