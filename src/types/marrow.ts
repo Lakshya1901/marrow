@@ -80,6 +80,7 @@ export interface ClaimDocument {
   currency: CurrencyCode;
   totalBilledMinor: number;
   patientResponsibilityMinor?: number;
+  insurancePaidMinor?: number;
   serviceDateStart: string;
   serviceDateEnd: string;
   facility: FacilityLocation;

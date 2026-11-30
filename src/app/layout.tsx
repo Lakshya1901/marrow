@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { SITE } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Marrow | Make sense of your medical bill",
-  description:
-    "Review your medical bill privately, find charges worth questioning, and draft a message to your billing office.",
+  title: `Marrow | ${SITE.headline}`,
+  description: SITE.description,
+  openGraph: { title: `Marrow | ${SITE.headline}`, description: SITE.description, url: "https://usemarrow.web.app/" },
 };
 
 export default function RootLayout({

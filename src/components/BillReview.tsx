@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
 import type { FirebaseClientStatus } from "@/lib/firebase/client";
 import { duplicateChargeKey, patientChargesToReview } from "@/lib/audit/engine";
+import { formatBillAmount as money, getInsurancePaid, type InsuranceStatement } from "@/lib/bill-totals";
+import { SITE } from "@/lib/site";
+import sampleEob from "@/data/fixtures/duplicate-mri-eob.json";
 import samplePolicies from "@/data/sample-policies.json";
 import { buildSanitizedCloudPayload, runFeatureBLineTriage, type NanoAvailabilityState } from "@/lib/ai/hybrid-router";
 import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRouteBPayload, validateSerializedOutboundPayload } from "@/lib/privacy/redactor";
 import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineItem, InferenceRouteSource } from "@/types/marrow";
+import { InsuranceComparison } from "./InsuranceComparison";
 import { InferenceRouteBadge } from "./InferenceRouteBadge";
 import { PacketExporter } from "./PacketExporter";
 import { RedactionDiffViewer } from "./RedactionDiffViewer";
@@ -21,12 +25,6 @@ const flagText: Record<AuditFlag["ruleId"], { title: string; question: string }>
 const priority: AuditFlag["ruleId"][] = [
   "RULE_1_DUPLICATE_CHARGE", "RULE_3_NCCI_UNBUNDLING", "RULE_5_WRONGFUL_DENIAL", "RULE_2_BENCHMARK_SPIKE", "RULE_4_ER_ACUITY_MISMATCH",
 ];
-
-function money(amount: number, currency: string) {
-  if (currency === "XXX" || !/^[A-Z]{3}$/.test(currency)) return `${(amount / 100).toFixed(2)} (currency unclear)`;
-  const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
-  return formatter.format(amount / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
-}
 
 function serviceDate(date: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }) : "";
@@ -93,18 +91,26 @@ function ChargeBreakdown({ lines, currency }: { lines: ClaimLineItem[]; currency
   );
 }
 
-export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onPolicyChange }: {
+export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onScheduleRefresh, onPolicyChange }: {
   claim: ClaimDocument;
   report: AuditReport;
   firebase: FirebaseClientStatus | null;
   nano: { state: NanoAvailabilityState; percent: number; busy: boolean };
   prepareReader: () => void;
   scheduleNote: string;
+  onScheduleRefresh: () => void;
   onPolicyChange: (ids: string[], excerpt: string | undefined) => void;
   source: InferenceRouteSource | null;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const ai = firebase?.ai ?? null;
+  const cloudHelp = firebase?.cloudHelpEnabled === true;
+  const [allowOnline, setAllowOnline] = useState(false);
+  const isStatementExample = claim.format === "sample" && claim.id === sampleEob.forBill;
+  const [statement, setStatement] = useState<InsuranceStatement>(() => isStatementExample
+    ? sampleEob
+    : { patientShareMinor: null, paidMinor: null, confirmed: false });
+  const [enteredHospitalShare, setEnteredHospitalShare] = useState<number | null>(null);
   const [policyIds, setPolicyIds] = useState(claim.policyClauseIds);
   const [excerpt, setExcerpt] = useState(claim.customPolicyClauseText ?? "");
   const knownIdentifiers = [...Object.values(claim.patient ?? {}), claim.payer?.claimNumber, claim.facility.street, claim.id]
@@ -115,6 +121,8 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   if (claim.customPolicyClauseText?.trim()) policyClauses.push(claim.customPolicyClauseText.trim());
   const diff = useMemo(() => redactClaimDocument(claim), [claim]);
   const [triage, setTriage] = useState<{ report: AuditReport; result: AiTriageResult } | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [failedTriageReport, setFailedTriageReport] = useState<AuditReport | null>(null);
   const onlineSummary = buildSanitizedCloudPayload(diff.redactedSummary, report);
   const draftingSummary = buildSanitizedCloudPayload(diff.redactedSummary, report, { policyClauses });
   const safeSummary = validatePreCloudRouteBPayload(diff.redactedSummary).valid && validateSerializedOutboundPayload(onlineSummary).valid;
@@ -139,7 +147,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const isCombinedExample = claim.format === "sample" && claim.id === "sample-combined-review";
   const overview = isCombinedExample
     ? "A single statement covers a knee MRI, an emergency room visit with bloodwork, and a brain MRI. Start with the possible duplicate, then review the other findings."
-    : null;
+    : isStatementExample
+      ? "Casey’s hospital statement lists one knee MRI twice. The insurer’s explanation of benefits shows a lower amount due."
+      : null;
   const summary = duplicate
     ? `The bill lists the same service ${evidence.length === 2 ? "twice" : `${evidence.length} times`}${date ? ` on ${date}` : ""}.`
     : lead?.ruleId === "RULE_2_BENCHMARK_SPIKE" && comparison?.totalBenchmarkMinor != null && relevant[0]
@@ -149,13 +159,18 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         : lead?.evidenceStatus === "missing_evidence"
           ? "The bill doesn’t include enough detail to assess this charge."
           : null;
-  const patientShare = claim.patientResponsibilityMinor;
+  const patientShare = claim.patientResponsibilityMinor ?? enteredHospitalShare;
+  const statementGap = statement.confirmed && statement.patientShareMinor != null && patientShare != null
+    ? patientShare - statement.patientShareMinor : null;
   const chargesToReview = patientChargesToReview(claim, report);
   const savings = chargesToReview?.total ?? null;
   const showDuplicateOnly = chargesToReview?.amounts.length === 1 && chargesToReview.amounts[0].line.id === duplicate?.id;
   const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
   const fullBill = report.totalBilledMinor;
-  const showFullBill = !claim.extractionIncomplete?.isIncomplete && patientShare != null && fullBill > 0 && patientShare <= fullBill;
+  const insurancePaid = statement.paidMinor ?? getInsurancePaid(claim);
+  const showFullBill = !claim.extractionIncomplete?.isIncomplete && patientShare != null && fullBill > 0 &&
+    insurancePaid != null && insurancePaid >= 0 && insurancePaid + patientShare <= fullBill;
+  const otherAmount = showFullBill ? fullBill - patientShare - insurancePaid : 0;
   const question = isCombinedExample && duplicate
     ? "I had one knee MRI. Can you check why it appears on lines 1 and 3, and confirm what I owe?"
     : duplicate
@@ -165,19 +180,25 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     flag.ruleId !== lead?.ruleId || !flag.affectedLineIds.every((id) => lead.affectedLineIds.includes(id)),
   );
   const findingGroups = [...new Set(remainingFindings.map((flag) => flag.ruleId))];
-  const opening = duplicate ? [summary, question].join("\n\n") : question;
+  const comparisonText = statementGap != null && statementGap > 0 && patientShare != null && statement.patientShareMinor != null
+    ? `The hospital statement asks for ${money(patientShare, claim.currency)}. My insurer’s explanation of benefits says I owe ${money(statement.patientShareMinor, claim.currency)} for the same charges. Please reconcile the ${money(statementGap, claim.currency)} difference and confirm my balance in writing.`
+    : "";
+  const opening = [comparisonText, duplicate ? summary : null, question].filter(Boolean).join("\n\n");
 
-  const [failedTriageReport, setFailedTriageReport] = useState<AuditReport | null>(null);
-  useEffect(() => {
-    if (!ai || report.flags.length === 0) return;
-    let current = true;
-    void runFeatureBLineTriage(ai, diff.redactedSummary, report).then((response) => {
-      if (!current) return;
+  async function explain() {
+    setExplaining(true);
+    setFailedTriageReport(null);
+    setTriage(null);
+    try {
+      const response = await runFeatureBLineTriage(ai, diff.redactedSummary, report, cloudHelp && allowOnline);
       if (response.ok && response.result) setTriage({ report, result: response.result });
       else setFailedTriageReport(report);
-    }).catch(() => { if (current) setFailedTriageReport(report); });
-    return () => { current = false; };
-  }, [ai, diff, report]);
+    } catch {
+      setFailedTriageReport(report);
+    } finally {
+      setExplaining(false);
+    }
+  }
 
   async function copyQuestion() {
     try {
@@ -188,7 +209,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     }
   }
 
-  const visibleTriage = triage?.report.countryCode === report.countryCode ? triage?.result : null;
+  const visibleTriage = triage?.report === report ? triage?.result : null;
   const processingSource = visibleTriage?.inferenceSource ?? source ?? "deterministic";
   return (
     <section aria-label="Bill review">
@@ -197,7 +218,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         {source && <InferenceRouteBadge source={source} />}
       </div>
       <h1 tabIndex={-1} ref={headingRef} className="marrow-heading max-w-[24ch] text-balance text-4xl leading-[1.08] sm:text-[3.5rem]">
-        {isCombinedExample ? claim.title : finding?.title ?? (claim.extractionIncomplete?.isIncomplete ? "We reviewed part of your bill" : claim.extractionMethod === "local_ocr" ? "Charges read from your scan" : "No issues found in the checks we could run")}
+        {isStatementExample ? "One scan. Two charges. $490 in question." : isCombinedExample ? claim.title : finding?.title ?? (claim.extractionIncomplete?.isIncomplete ? "We reviewed part of your bill" : claim.extractionMethod === "local_ocr" ? "Charges read from your scan" : "No issues found in the checks we could run")}
       </h1>
       {(overview || summary) && <p className="mt-4 max-w-[63ch] text-lg leading-relaxed">{overview || summary}</p>}
       {claim.extractionMethod === "local_ocr" && <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -205,6 +226,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         {claim.lineItems.some((line) => !line.cptCode || !line.serviceDate) && " Some checks require a service code and date."}
       </p>}
       {claim.extractionIncomplete?.isIncomplete && <p className="mt-3 text-sm leading-relaxed text-muted">We could only read part of this bill. The findings cover the charges we could read.</p>}
+
+      {claim.format !== "edi_835" && <InsuranceComparison currency={claim.currency} hospitalShare={patientShare} hospitalShareFromBill={claim.patientResponsibilityMinor ?? null} statement={statement}
+        onChange={(next, hospitalShare) => { setStatement(next); setEnteredHospitalShare(hospitalShare); }} />}
 
       {savings != null && (
         <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
@@ -221,17 +245,19 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
             <div className="mt-5 border-t border-rule pt-4">
               <p className="text-sm font-medium"><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</p>
               <p className="mt-1 text-sm text-muted">
-                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "The chart shows the patient share listed on the statement."}
+                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "This bar covers the share listed on the bill. Compare your insurer’s statement to confirm what insurance paid."}
               </p>
               <div className="my-3 flex h-4 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
+                {showFullBill && <span className="bg-[#aca3c1]" style={{ width: `${insurancePaid / fullBill * 100}%` }} />}
+                {otherAmount > 0 && <span className="bg-rule" style={{ width: `${otherAmount / fullBill * 100}%` }} />}
                 <span className="bg-action" style={{ width: `${savings / (showFullBill ? fullBill : patientShare) * 100}%` }} />
                 <span className="bg-[#9eae99]" style={{ width: `${(patientShare - savings) / (showFullBill ? fullBill : patientShare) * 100}%` }} />
-                {showFullBill && <span className="flex-1 bg-rule" />}
               </div>
-              <ul className="grid gap-2 text-xs text-muted sm:grid-cols-3 sm:text-sm">
+              <ul className="grid gap-2 text-xs text-muted sm:grid-cols-2 sm:text-sm">
+                {showFullBill && <li><span className="mr-1.5 inline-block size-2.5 bg-[#aca3c1]" aria-hidden="true" />Covered by insurance · {money(insurancePaid, claim.currency)}</li>}
+                {otherAmount > 0 && <li><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Adjustments or amounts to reconcile · {money(otherAmount, claim.currency)}</li>}
                 <li><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Potential savings · {money(savings, claim.currency)}</li>
-                <li><span className="mr-1.5 inline-block size-2.5 bg-[#9eae99]" aria-hidden="true" />Your share if corrected · {money(patientShare - savings, claim.currency)}</li>
-                {showFullBill && <li><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Outside your listed share · {money(fullBill - patientShare, claim.currency)}</li>}
+                <li><span className="mr-1.5 inline-block size-2.5 bg-[#9eae99]" aria-hidden="true" />Your share of the bill · {money(patientShare - savings, claim.currency)} after potential savings</li>
               </ul>
             </div>
           )}
@@ -269,6 +295,20 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <section className="bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
           <h2 id="review-action" className="text-base font-semibold">What to ask {recipient}</h2>
           <p className="mt-3 leading-relaxed">{question}</p>
+          {report.flags.length > 0 && <details className="mt-3 text-sm">
+            <summary className="cursor-pointer py-2 font-medium text-action">Explain with Firebase AI</summary>
+            {cloudHelp && <label className="my-2 flex items-start gap-2">
+              <input type="checkbox" checked={allowOnline} onChange={(event) => setAllowOnline(event.target.checked)} className="mt-1 accent-action" />
+              Allow online fallback using the reviewed billing summary
+            </label>}
+            {cloudHelp && <details className="my-2">
+              <summary className="cursor-pointer py-1 text-action">Preview what Firebase may receive</summary>
+              {safeSummary ? <pre className="max-h-52 overflow-auto bg-paper p-3 text-xs">{onlineSummary}</pre> : <p className="text-muted">The privacy check blocked this summary.</p>}
+            </details>}
+            <button type="button" onClick={() => void explain()} disabled={!ai || !safeSummary || explaining}
+              className="min-h-11 font-medium text-action underline underline-offset-4 disabled:text-muted">{explaining ? "Explaining…" : cloudHelp && allowOnline ? "Explain with hybrid AI" : "Explain on this device"}</button>
+            <p className="text-xs text-muted">Gemini Nano can explain findings on supported Chrome desktop devices.</p>
+          </details>}
           {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
           {failedTriageReport === report && <p role="status" className="mt-3 text-sm text-muted">An AI explanation is unavailable. You can still review the matching charges and prepare a message.</p>}
           <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
@@ -283,7 +323,15 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
         <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
-        <PacketExporter key={claim.id} claim={claim} report={report} ai={ai} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} />
+        <PacketExporter key={claim.id} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
+        {claim.countryCode === "US" && <details className="mt-3 text-sm">
+          <summary className="w-fit cursor-pointer py-2 font-medium">Get help with a hospital bill</summary>
+          <p className="mb-2 text-muted">Ask for an itemized bill, compare it with your insurer’s statement and request a written explanation for charges you dispute. If the bill is unaffordable, ask the hospital for its financial assistance policy.</p>
+          <div className="flex flex-wrap gap-x-4">
+            <a href={SITE.cmsBill} target="_blank" rel="noreferrer" className="text-action underline">CMS guide to checking a bill</a>
+            <a href={SITE.dollarFor} target="_blank" rel="noreferrer" className="text-action underline">Check hospital financial assistance with Dollar For</a>
+          </div>
+        </details>}
         <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Insurance policy clause (optional)</summary>
           <p className="mb-3 text-muted">Choose a sample clause only if it reflects your plan, or paste an excerpt to use when you request online wording. The local audit matches the listed policy rules.</p>
@@ -335,6 +383,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           <button type="button" disabled={nano.busy} onClick={prepareReader}
             className="min-h-11 text-sm font-medium underline underline-offset-4 disabled:no-underline">Prepare private device reader (Gemini Nano)</button>}
         {nano.busy && <p role="status" className="text-sm text-muted">Preparing private reader · {nano.percent}%</p>}
+        {claim.countryCode && <button type="button" onClick={onScheduleRefresh} className="min-h-11 text-sm font-medium text-action underline underline-offset-4">Check for an updated rate schedule</button>}
         {scheduleNote && <p className="my-2 text-sm text-muted">{scheduleNote}</p>}
         <p className="my-2 text-sm leading-relaxed text-muted">
           {report.benchmarkedLineCount ? `We found a published rate for ${report.benchmarkedLineCount} of ${claim.lineItems.length} charges.` : "We couldn’t find a comparable published rate for these charges."}
@@ -359,7 +408,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       </details>
       <details className="mt-3 border-t border-rule pt-3">
         <summary className="cursor-pointer py-2 font-medium text-ink">How we protect your details</summary>
-        <p className="my-3 text-sm text-muted">Your bill stays on this device. Online requests use billing codes, amounts and findings with personal details removed.</p>
+        <p className="my-3 text-sm text-muted">Your original bill and insurer comparison stay in this session. Marrow has no insurer access or sharing link. Online AI is optional and uses the validated billing fields shown below.</p>
         <RedactionDiffViewer diff={diff} />
         <details className="my-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Inspect exact online summary</summary>

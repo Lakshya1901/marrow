@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 
 import { ChevronDown } from "lucide-react";
-import { buildCombinedExample } from "@/data/fixtures/sample-cases";
+import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
+import { SITE } from "@/lib/site";
 import { AUDIT_DISCLAIMER, runDeterministicAudit } from "@/lib/audit/engine";
 import {
   checkOnDeviceNanoAvailability,
@@ -56,16 +58,21 @@ export function ForensicDashboard() {
 
   const country = claim?.countryCode ?? null;
   const claimId = claim?.id;
-  useEffect(() => {
+  async function refreshRates() {
     if (!country || !claimId) return;
+    scheduleRequest.current?.abort();
     const controller = new AbortController();
     scheduleRequest.current = controller;
-    void refreshSchedulesForCountryOnline(country, controller.signal).then((result) => {
+    setScheduleNote("Checking for published rates…");
+    try {
+      const result = await refreshSchedulesForCountryOnline(country, controller.signal);
       if (controller.signal.aborted) return;
+      setSchedules(result.schedules);
       setScheduleNote(result.message);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [country, claimId]);
+    } catch {
+      if (!controller.signal.aborted) setScheduleNote("Using the rates bundled with Marrow.");
+    }
+  }
 
   useEffect(() => {
     if (claimId) reviewHeading.current?.focus();
@@ -116,7 +123,7 @@ export function ForensicDashboard() {
     setStatus("");
   }
 
-  function openExample(example = buildCombinedExample) {
+  function openExample(example = SYNTHETIC_SAMPLE_CASES[2].buildClaim) {
     begin();
     openClaim(example());
   }
@@ -313,8 +320,9 @@ export function ForensicDashboard() {
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
           <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
-          <a href="https://github.com/Lakshya1901/marrow" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
-          <span className="text-xs text-muted">YouTube video coming soon</span>
+          <Link href="/how-it-works" prefetch={false} className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
+          <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
+          <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">youtube.com</a>
         </nav>
       </header>
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
@@ -324,11 +332,11 @@ export function ForensicDashboard() {
           <div className="grid gap-7 border-t-2 border-brand bg-sheet px-6 py-8 md:grid-cols-[minmax(0,1fr)_13rem] md:items-center md:px-9 md:py-12">
             <div>
               <h1 className="marrow-heading text-[clamp(1.75rem,9.3vw,2.5rem)] leading-[1.06] sm:text-5xl lg:text-6xl">
-                <span className="block">Make sense of</span>{" "}
-                <span className="block text-brand italic">your medical bill.</span>
+                <span>Make every charge</span>{" "}
+                <span className="block text-brand italic">answer for itself.</span>
               </h1>
               <p className="mt-5 max-w-[43ch] text-base leading-relaxed text-muted">
-                Spot duplicate charges, question higher-than-expected doctor or hospital bills, and challenge insurance denials. Marrow shows what you could save and helps you draft a message.
+                Find charges that could be costing you money. Compare what the hospital asks for with what insurance says you owe, then prepare a dispute, claim, or appeal.
               </p>
             </div>
             <div className="flex flex-col gap-1 border-t border-rule pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">
@@ -337,12 +345,14 @@ export function ForensicDashboard() {
               </button>
               <p className="mt-1 text-center text-xs text-muted">PDF or a clear JPG or PNG</p>
               <button type="button" onClick={() => openExample()} className="min-h-11 w-full text-sm font-medium text-brand underline decoration-rule underline-offset-4 hover:decoration-current">
-                Try an example
+                Try the $490 example
               </button>
-              <a href="/marrow-sample-bill.pdf" download className="text-center text-sm text-brand underline underline-offset-4">Download sample bill (PDF)</a>
+              <button type="button" onClick={() => openExample(buildCombinedExample)} className="min-h-11 text-sm text-brand underline underline-offset-4">Try the multi-visit bill</button>
+              <a href="/marrow-sample-bill.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample bill (PDF)</a>
+              <a href="/marrow-sample-eob.pdf" download className="min-h-11 text-center text-sm text-brand underline underline-offset-4">Sample insurance statement (PDF)</a>
             </div>
           </div>
-          <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. When needed, a local text scanner reads images using non-generative OCR. A summary with personal details removed may be processed online to explain a finding.</p>
+          <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. You choose whether to request online AI help or share a claim packet.</p>
           {status && <p role="status" className="mt-5 text-sm text-ink">{status}</p>}
           {scanText && <details className="mt-3 text-sm">
             <summary className="w-fit cursor-pointer py-2 font-medium">View scanned text on this device</summary>
@@ -355,7 +365,7 @@ export function ForensicDashboard() {
         <div className="flex-1 py-8 sm:py-12">
           <BillReview key={reviewClaim.id}
             claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
-            nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote}
+            nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote} onScheduleRefresh={() => void refreshRates()}
             onPolicyChange={(policyClauseIds, customPolicyClauseText) =>
               setClaim((current) => current ? { ...current, policyClauseIds, customPolicyClauseText } : current)} />
           <section className="mt-8 border-t border-rule pt-4" aria-label="Care location">
@@ -395,7 +405,10 @@ export function ForensicDashboard() {
           </section>
         </div>
       )}
-      <footer className="border-t border-rule py-5 text-xs text-muted">{AUDIT_DISCLAIMER}</footer>
+      <footer className="flex flex-wrap items-center justify-between gap-x-4 border-t border-rule py-2 text-xs text-muted">
+        <span>{AUDIT_DISCLAIMER}</span>
+        <a href={SITE.contact} className="inline-flex min-h-11 items-center text-action underline underline-offset-4">Email Marrow</a>
+      </footer>
     </main>
   );
 }

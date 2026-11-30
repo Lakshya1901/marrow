@@ -128,6 +128,9 @@ export function parseJsonToClaimDocument(rawJson: string, fallbackTitle = "Uploa
       typeof data.patientResponsibilityMinor === "number"
         ? Math.round(data.patientResponsibilityMinor)
         : undefined,
+    insurancePaidMinor: typeof data.insurancePaidMinor === "number"
+      ? Math.round(data.insurancePaidMinor)
+      : undefined,
     serviceDateStart:
       typeof data.serviceDateStart === "string" ? data.serviceDateStart : dates[0] || "",
     serviceDateEnd:
@@ -323,6 +326,8 @@ export function parseTextBillToClaimDocument(
     });
   }
 
+  const insurancePaid = matchField(/^(?:Amount (?:paid by insurance|insurance paid)|Insurance (?:paid|payment)|Plan paid)\s*:\s*(\$?[\d,]+\.\d{2})$/i);
+  const statedShare = matchField(/^(?:Your share(?: of the bill)?|Patient responsibility|Amount due)\s*:\s*(\$?[\d,]+\.\d{2})$/i);
   const scannedCurrencies = options.fromScan
     ? new Set(rawText.match(/\b(?:USD|AUD|CAD|EUR|GBP|NZD|SGD|INR)\b/g) ?? [])
     : new Set<string>();
@@ -341,6 +346,8 @@ export function parseTextBillToClaimDocument(
     } : undefined,
     currency: (currencyMatch?.toUpperCase() || scannedCurrency || (detected.countryCode === "US" && rawText.includes("$") ? "USD" : "XXX")) as CurrencyCode,
     totalBilledMinor,
+    insurancePaidMinor: insurancePaid ? parseMoneyStringToMinor(insurancePaid) : undefined,
+    patientResponsibilityMinor: statedShare ? parseMoneyStringToMinor(statedShare) : undefined,
     serviceDateStart: dates[0] || defaultServiceDate,
     serviceDateEnd: dates[dates.length - 1] || defaultServiceDate,
     facility,

@@ -1,0 +1,5 @@
+{
+  "version": "2026.11",
+  "publishedOn": "2026-11-30",
+  "notice": "This release adds a synthetic hospital bill and insurance statement pair for testing the comparison."
+}

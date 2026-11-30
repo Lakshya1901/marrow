@@ -1,0 +1,8 @@
+{
+  "forBill": "sample-duplicate-mri",
+  "fictional": true,
+  "currency": "USD",
+  "patientShareMinor": 53000,
+  "paidMinor": 57000,
+  "confirmed": true
+}

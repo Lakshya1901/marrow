@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Download, Mail } from "lucide-react";
 import type { AI } from "firebase/ai";
+import { SITE } from "@/lib/site";
 import { runFeatureCPolicyCrossCheckAndDraft } from "@/lib/ai/hybrid-router";
 import { buildPacketMarkdown, type PacketKind } from "@/lib/packets/markdown";
 import { buildPacketPdfBytes, triggerFileDownload } from "@/lib/packets/pdf";
@@ -11,6 +12,15 @@ import { redactClaimDocument } from "@/lib/privacy/redactor";
 import type { AiDraftResult, AuditReport, ClaimDocument } from "@/types/marrow";
 import { InferenceRouteBadge } from "./InferenceRouteBadge";
 
+function parsePortalUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 const recipients: Record<PacketKind, string> = {
   hospital_dispute: "Billing office",
   insurance_claim: "Insurer",
@@ -18,7 +28,7 @@ const recipients: Record<PacketKind, string> = {
   state_regulator: "State insurance department",
 };
 
-export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses }: {
+export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses, cloudPreview }: {
   claim: ClaimDocument;
   report: AuditReport;
   ai: AI | null;
@@ -26,6 +36,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
   initialKind: PacketKind;
   opening: string;
   policyClauses: string[];
+  cloudPreview: string;
 }) {
   const [selectedKind, setKind] = useState(initialKind);
   const kind = selectedKind === "state_regulator" && report.countryCode !== "US" ? initialKind : selectedKind;
@@ -36,8 +47,10 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
   const [busy, setBusy] = useState(false);
   const draftRequest = useRef(0);
   const [email, setEmail] = useState("");
+  const [portal, setPortal] = useState("");
+  const [filed, setFiled] = useState(false);
   const prose = draft && { insurance_claim: null, hospital_dispute: draft.disputeNarrative, insurer_appeal: draft.appealNarrative, state_regulator: draft.regulatorNarrative }[kind];
-  const message = editedMessages[kind] ?? prose ?? (kind === initialKind ? opening : {
+  const message = editedMessages[kind] ?? (kind === initialKind ? opening : {
     hospital_dispute: "Please review the following charges and confirm what I owe.",
     insurance_claim: "Please review the attached itemized bill for reimbursement under my plan.",
     insurer_appeal: "Please review how my plan applied coverage to these charges and explain your decision.",
@@ -46,6 +59,8 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
   const isExample = claim.format === "sample";
   const isComplaint = kind === "state_regulator";
   const isNewClaim = kind === "insurance_claim";
+  const usesInsurerPortal = isNewClaim || kind === "insurer_appeal";
+  const insurerPortal = parsePortalUrl(portal);
   const subject = isNewClaim ? "Request for medical reimbursement" : kind === "insurer_appeal" ? "Request to review my claim" : "Request to review my medical bill";
   const denialLineIds = report.flags.filter(flag => flag.ruleId === "RULE_5_WRONGFUL_DENIAL").flatMap(flag => flag.affectedLineIds);
   const selectedEvidence = isNewClaim ? claim.lineItems.map(line => line.id)
@@ -92,17 +107,18 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
         <select id="letter-recipient" value={kind} onChange={(event) => {
           setKind(event.target.value as PacketKind);
           setEmail("");
+          setFiled(false);
         }} className="marrow-select max-w-full text-sm" style={{ appearance: "auto", paddingInlineEnd: "1rem" }}>
           <option value="hospital_dispute">Dispute a doctor or hospital bill</option>
-          <option value="insurance_claim">File an insurance claim</option>
+          <option value="insurance_claim">Prepare an insurance claim</option>
           <option value="insurer_appeal">Appeal an insurance decision</option>
           {report.countryCode === "US" && <option value="state_regulator">Complain to a U.S. state insurance department</option>}
         </select>
       </div>
       <p className="max-w-[66ch] text-sm leading-relaxed text-muted">
         {{
-          insurance_claim: "Download the cover letter. Use your insurer’s claim form and attach the original itemized bill and proof of payment if requested. Submit through your insurer’s claims portal or the address on the form.",
-          insurer_appeal: "Use the instructions on your denial notice. Attach the letter, the denial or explanation of benefits, and any records that support your appeal. Check the deadline on the notice.",
+          insurance_claim: "Prepare your reimbursement packet, then file through your insurer’s official portal or the address on its form.",
+          insurer_appeal: "Prepare your appeal, then follow the filing instructions and deadline on the denial notice.",
           hospital_dispute: "Send the draft to the billing office listed on your statement. Include the itemized bill and ask for a written explanation or a corrected statement.",
           state_regulator: "If your insurer hasn’t resolved the issue, describe what happened and include their written response. Download the complaint and use your state department’s filing instructions.",
         }[kind]}
@@ -113,9 +129,13 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           className="mt-1 block w-full resize-y rounded-sm border border-rule bg-paper p-3 text-sm leading-relaxed" />
       </div>
       {!isNewClaim && <div className="text-sm">
+        {ai && <details className="mb-1">
+          <summary className="w-fit cursor-pointer py-2 text-action">Preview the billing fields sent for wording</summary>
+          <pre className="max-h-52 overflow-auto border border-rule bg-paper p-3 text-xs">{cloudPreview}</pre>
+        </details>}
         <button type="button" onClick={() => void suggestText()} disabled={!ai || busy}
           className="min-h-11 text-action underline underline-offset-4 disabled:text-muted disabled:no-underline">Suggest wording online</button>
-        {!ai && <p className="text-xs text-muted">Firebase is unconfigured. You can still edit and download the letter.</p>}
+        {!ai && <p className="text-xs text-muted">Online wording is unavailable. You can still edit and download the letter.</p>}
         {ai && policyClauses.length > 0 && <p className="text-xs text-muted">Applied coverage terms are included when you request wording online.</p>}
         {draftStatus && <p role="status" className="text-muted">{draftStatus}</p>}
         {draft && prose && <div className="mt-2 space-y-2">
@@ -124,7 +144,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           <button type="button" className="min-h-11 text-action hover:underline" onClick={() => setEditedMessage(prose)}>Use this wording</button>
         </div>}
       </div>}
-      {!isComplaint && (
+      {!isComplaint && !usesInsurerPortal && (
         <div>
           <label htmlFor="billing-email" className="block text-sm font-medium">{recipients[kind]} email</label>
           <input id="billing-email" type="email" autoComplete="off" value={email} disabled={isExample}
@@ -137,7 +157,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        {!isComplaint && <a
+        {!isComplaint && !usesInsurerPortal && <a
           href={!isExample && emailIsValid && message.trim() ? mailto : undefined}
           role="link"
           aria-disabled={isExample || !emailIsValid || !message.trim()}
@@ -146,13 +166,33 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
         </a>}
         <button type="button" onClick={() => triggerFileDownload(`${safeFilename}.pdf`, buildPacketPdfBytes(kind, claim, report, letterMessage, selectedEvidence), "application/pdf")}
           className={`inline-flex min-h-11 items-center gap-2 rounded-sm border border-rule px-4 text-sm font-semibold hover:bg-sheet`}>
-          <Download className="size-4" aria-hidden="true" /> {isComplaint ? "Download complaint PDF" : isNewClaim ? "Download claim cover letter" : "Download PDF"}
+          <Download className="size-4" aria-hidden="true" /> {isComplaint ? "Download complaint PDF" : isNewClaim ? "Download claim packet PDF" : usesInsurerPortal ? "Download appeal packet PDF" : "Download PDF"}
         </button>
         {isComplaint && <a href="https://content.naic.org/state-insurance-departments" target="_blank" rel="noreferrer"
           className="inline-flex min-h-11 items-center gap-2 rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
           <ArrowUpRight className="size-4" aria-hidden="true" /> Find your state’s filing portal
         </a>}
       </div>
+      {usesInsurerPortal && <section className="space-y-3 border-t border-rule pt-4 text-sm" aria-labelledby="portal-checklist">
+        <h3 id="portal-checklist" className="font-semibold">File through your insurer</h3>
+        <ol className="list-decimal space-y-1 pl-5 text-muted">
+          <li>Check the filing deadline and required form on your insurer’s card, website, or notice.</li>
+          <li>{isNewClaim ? "Have your signed claim form, itemized bill and proof of payment if required." : "Have your denial notice or explanation of benefits and supporting records."} Include the Marrow PDF where accepted.</li>
+          <li>Open the official portal, review the attachments, submit there, and save your confirmation number.</li>
+        </ol>
+        {isExample ? <p className="text-muted">This packet is for a fictional patient. Use your own bill to practice the portal handoff.</p> : <div className="space-y-2">
+          <label htmlFor="insurer-portal" className="block font-medium">Official portal URL from your insurer</label>
+          <input id="insurer-portal" type="url" autoComplete="off" value={portal} onChange={(event) => setPortal(event.target.value)}
+            placeholder="https://" className="min-h-11 w-full max-w-md rounded-sm border border-rule bg-paper px-3" />
+          {portal.trim() && !insurerPortal && <p className="text-muted">Enter the HTTPS address shown by your insurer.</p>}
+          {insurerPortal && <p><a href={insurerPortal} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-action underline">
+            Open insurer portal <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a></p>}
+          <label className="flex w-fit items-start gap-2"><input type="checkbox" checked={filed} onChange={(event) => setFiled(event.target.checked)} className="mt-1 accent-action" /> I submitted it in my insurer’s portal.</label>
+          {filed && <p role="status" className="text-muted">Marked as submitted for this session. Check your insurer’s confirmation for the official status.</p>}
+        </div>}
+        {report.countryCode === "US" && !isNewClaim && <a href={SITE.appeals} target="_blank" rel="noreferrer" className="text-action underline">HealthCare.gov guide to appeals</a>}
+      </section>}
       {isComplaint && <p className="text-xs text-muted">Open your state’s complaint form and attach the PDF when requested.</p>}
       <details className="text-sm">
         <summary className="cursor-pointer py-2 text-muted">Other options</summary>

@@ -244,8 +244,8 @@ export async function runFeatureAOnDeviceExtraction(
 
   const extractionInstruction = [
     "Extract medical bill line items and metadata into strict JSON matching:",
-    '{"title":string,"currency":string,"patientResponsibilityMinor":number|null,"serviceDateStart":"YYYY-MM-DD","facility":{"name":string,"city":string,"regionOrState":string,"postalCode":string,"countryCode":string},"patient":{"fullName":string,"dateOfBirth":string,"ssn":string,"phone":string,"email":string,"streetAddress":string,"memberId":string,"policyId":string,"accountNumber":string},"payer":{"name":string},"diagnosisCodes":string[],"lineItems":[{"cptCode":string,"description":string,"modifiers":string[],"units":number,"billedMinor":number,"patientRespMinor":number|null,"serviceDate":"YYYY-MM-DD","setting":"facility"|"non_facility"|"laboratory","diagnosisCodes":string[],"carcCodes":string[],"rarcCodes":string[]}]}',
-    "Transcribe only facts shown on the bill. Use the stated three-letter currency and leave an unknown date or currency blank. Never infer country from a patient address or a currency symbol. Represent amounts in integer minor units. Only extract patient responsibility from explicitly labeled amounts and use null when missing. For OCR input, preserve the text’s amounts and leave unclear values unknown.",
+    '{"title":string,"currency":string,"patientResponsibilityMinor":number|null,"insurancePaidMinor":number|null,"serviceDateStart":"YYYY-MM-DD","facility":{"name":string,"city":string,"regionOrState":string,"postalCode":string,"countryCode":string},"patient":{"fullName":string,"dateOfBirth":string,"ssn":string,"phone":string,"email":string,"streetAddress":string,"memberId":string,"policyId":string,"accountNumber":string},"payer":{"name":string},"diagnosisCodes":string[],"lineItems":[{"cptCode":string,"description":string,"modifiers":string[],"units":number,"billedMinor":number,"patientRespMinor":number|null,"serviceDate":"YYYY-MM-DD","setting":"facility"|"non_facility"|"laboratory","diagnosisCodes":string[],"carcCodes":string[],"rarcCodes":string[]}]}',
+    "Transcribe only facts shown on the bill. Use the stated three-letter currency and leave an unknown date or currency blank. Never infer country from a patient address or a currency symbol. Represent amounts in integer minor units. Only extract patient responsibility and insurance payments from explicitly labeled amounts and use null when missing. Never derive an insurer payment by subtraction. For OCR input, preserve the text’s amounts and leave unclear values unknown.",
   ].join("\n");
 
   try {
@@ -373,6 +373,7 @@ export async function runFeatureBLineTriage(
   ai: AI | null,
   redactedSummary: RedactedClaimSummary,
   report: AuditReport,
+  allowCloud: boolean,
 ): Promise<{ ok: boolean; result?: AiTriageResult; errorMessage?: string }> {
   const validation = validatePreCloudRouteBPayload(redactedSummary);
   if (!validation.valid) {
@@ -405,13 +406,16 @@ export async function runFeatureBLineTriage(
   ].join("\n");
 
   let lastError: unknown;
-  for (const mode of [InferenceMode.PREFER_ON_DEVICE, InferenceMode.ONLY_IN_CLOUD] as const) {
+  const modes = allowCloud
+    ? [InferenceMode.PREFER_ON_DEVICE, InferenceMode.ONLY_IN_CLOUD] as const
+    : [InferenceMode.ONLY_ON_DEVICE] as const;
+  for (const mode of modes) {
     let source: InferenceRouteSource = "unknown";
     try {
-      const model = mode === InferenceMode.PREFER_ON_DEVICE
+      const model = mode !== InferenceMode.ONLY_IN_CLOUD
         ? getGenerativeModel(ai, {
           mode,
-          inCloudParams: cloud,
+          ...(mode === InferenceMode.PREFER_ON_DEVICE ? { inCloudParams: cloud } : {}),
           onDeviceParams: {
             createOptions: {
               expectedInputs: [{ type: "text", languages: ["en"] }],

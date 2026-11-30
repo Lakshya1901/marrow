@@ -62,9 +62,9 @@ Use synthetic examples for all checks.
 | What to verify | Where to look |
 | --- | --- |
 | Gemini Nano is ready | In Chrome desktop, open **How we checked** and choose **Prepare private device reader** if available. Check Google's current browser and hardware requirements. |
-| On-device explanation | With Nano available, run the example and confirm **On this device** on the explanation result. |
-| Cloud fallback | Run the example on a browser or device where Nano is unavailable. Confirm **Online with personal details removed** on the explanation result. |
-| Cloud wording | Under the letter's **Other options**, run **Suggest wording online** and verify that it returns a draft. |
+| On-device explanation | With Nano available, open **Explain with Firebase AI**, choose **Explain on this device**, and confirm **On this device** on the explanation result. |
+| Cloud fallback | Open **Explain with Firebase AI** in a browser without Nano. Preview the summary, allow online fallback, choose **Explain with hybrid AI**, and confirm **Online with personal details removed** on the explanation result. |
+| Cloud wording | Under **Take the next step**, preview the outgoing fields and choose **Suggest wording online** and verify that it returns a draft. |
 | Local fallback | Disable network access after loading the app. Verify the local example, deterministic checks and PDF letter still work. |
 
 For Remote Config, create the numeric parameter `cms_overcharge_multiplier`, set a value greater than 1, and publish it. Check the value under **How we checked** after the client fetches it. Without a remote value, Marrow uses the local threshold, which defaults to 3.0. [Web hybrid inference](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started) · [Web Remote Config](https://firebase.google.com/docs/remote-config/web/get-started)
@@ -90,6 +90,10 @@ The static release serves dated benchmark snapshots for the supported countries.
 4. Add the backend's public HTTPS hostname to the production reCAPTCHA Enterprise key. Keep the localhost debug variable out of the backend.
 5. Start a rollout. Open the HTTPS URL and repeat the on-device, cloud fallback and wording checks above. Once verified, add the URL to GitHub's **About → Website** and to `README.md`. [App Hosting setup](https://firebase.google.com/docs/app-hosting/get-started) · [Build-time environment settings](https://firebase.google.com/docs/app-hosting/configure)
 
-## Later integrations
+## Optional Cloud Firestore public catalog
 
-The first release can run with this single project and web app. Add other Firebase services when there is a specific feature that needs them. For example, Authentication could support accounts and Firestore could store user-approved settings. Keep raw bills and identifying medical details on-device in the current workflow.
+The **How it works** page always includes the dataset used by the checked-out release. The **Check public dataset release** button also looks for the fixed document `publicCatalog/datasetRelease` in the default Cloud Firestore database. If unavailable, the page shows its bundled release metadata.
+
+Use a dedicated project or verify that its existing rules can accommodate this single document before deploying rules. The repository rules allow a direct read of just this document and deny all browser writes. Seed it through the Firebase console with the three string fields from [dataset-release.json](src/data/dataset-release.json). Only publish public release metadata. Bills, statements, claims and users have no Firestore path.
+
+The optional Remote Config boolean `cloud_help_enabled` defaults to true when App Check is configured. Set it to false to disable the two cloud-capable actions. User consent remains required even when the parameter is true.

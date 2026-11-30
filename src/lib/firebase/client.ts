@@ -11,6 +11,7 @@ export interface FirebaseClientStatus {
   appCheckActive: boolean;
   appCheckMode: "recaptcha_enterprise" | "localhost_debug" | "unconfigured";
   remoteConfigLoaded: boolean;
+  cloudHelpEnabled: boolean;
   cmsOverchargeMultiplier: number;
   app: FirebaseApp | null;
   ai: AI | null;
@@ -74,6 +75,7 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckActive: false,
       appCheckMode: "unconfigured",
       remoteConfigLoaded: false,
+      cloudHelpEnabled: false,
       cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
       app: null,
       ai: null,
@@ -113,16 +115,18 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckBootstrapped = true;
     }
 
-    const ai = getAI(app, { backend: new GoogleAIBackend() });
+    const ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: appCheckActive });
 
     let cmsOverchargeMultiplier = DEFAULT_MULTIPLIER;
     let remoteConfigLoaded = false;
+    let cloudHelpEnabled = appCheckActive;
 
     if (typeof window !== "undefined") {
       try {
         const rc = getRemoteConfig(app);
         rc.defaultConfig = {
           cms_overcharge_multiplier: DEFAULT_MULTIPLIER,
+          cloud_help_enabled: true,
         };
         rc.settings.minimumFetchIntervalMillis = 300_000;
         rc.settings.fetchTimeoutMillis = 2_500;
@@ -131,6 +135,7 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
         if (Number.isFinite(remoteVal) && remoteVal > 1) {
           cmsOverchargeMultiplier = remoteVal;
         }
+        cloudHelpEnabled = appCheckActive && getValue(rc, "cloud_help_enabled").asBoolean();
         remoteConfigLoaded = getValue(rc, "cms_overcharge_multiplier").getSource() === "remote";
       } catch {
         // Remote Config is optional; preserve safe deterministic default (3.0)
@@ -143,6 +148,7 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckActive,
       appCheckMode,
       remoteConfigLoaded,
+      cloudHelpEnabled,
       cmsOverchargeMultiplier,
       app,
       ai,
@@ -158,6 +164,7 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckActive: false,
       appCheckMode: "unconfigured",
       remoteConfigLoaded: false,
+      cloudHelpEnabled: false,
       cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
       app: null,
       ai: null,

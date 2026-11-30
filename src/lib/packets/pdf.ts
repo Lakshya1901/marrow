@@ -99,7 +99,14 @@ export function buildPacketPdfBytes(
     paragraph(message?.trim() || (kind === "insurance_claim"
       ? "Please review the attached itemized bill for reimbursement under my plan."
       : "Please review this bill and send me a written explanation. If a charge was entered in error, please send me a corrected statement."));
-    if (kind === "insurance_claim") paragraph("Attach the insurer’s claim form, itemized bill and proof of payment if requested. Add your member ID to the insurer’s form.", 11);
+    if (kind === "insurance_claim" || kind === "insurer_appeal") {
+      y += 10;
+      paragraph("Documents to prepare", 11, true);
+      paragraph(kind === "insurance_claim"
+        ? "Signed insurer claim form, original itemized bill and proof of payment if requested. Add your member ID to the insurer’s form."
+        : "Denial notice or explanation of benefits and any supporting records requested in the insurer’s filing instructions.", 11);
+      paragraph("Use your insurer’s official portal or the address on its form. Keep the confirmation for your records.", 11);
+    }
   }
 
   if (doc.extractionIncomplete?.isIncomplete) {

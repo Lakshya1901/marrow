@@ -36,7 +36,7 @@ describe("hybrid inference privacy boundary", () => {
     const generateContent = vi.fn().mockResolvedValue({ response: { text: () => '{"summary":"Ask about the matching charges."}', inferenceSource: "unrecognized_future_route" } });
     vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
 
-    const explanation = await runFeatureBLineTriage(ai, summary, report);
+    const explanation = await runFeatureBLineTriage(ai, summary, report, true);
     await runFeatureCPolicyCrossCheckAndDraft(ai, summary, report);
 
     expect(explanation.result?.inferenceSource).toBe("unknown");
@@ -49,7 +49,7 @@ describe("hybrid inference privacy boundary", () => {
       expect(prompt).not.toContain("2026-06-18");
     }
     summary.lineItems[0].description = rawMarker;
-    expect((await runFeatureBLineTriage(ai, summary, report)).ok).toBe(false);
+    expect((await runFeatureBLineTriage(ai, summary, report, true)).ok).toBe(false);
     expect(generateContent).toHaveBeenCalledTimes(2);
   });
 
@@ -70,12 +70,12 @@ describe("hybrid inference privacy boundary", () => {
     vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
 
     const fromDescription = { ...redactedSummary, lineItems: redactedSummary.lineItems.map((line) => ({ ...line, description: restricted })) };
-    expect((await runFeatureBLineTriage(ai, fromDescription, report)).ok).toBe(false);
+    expect((await runFeatureBLineTriage(ai, fromDescription, report, true)).ok).toBe(false);
     expect((await runFeatureCPolicyCrossCheckAndDraft(ai, fromDescription, report)).ok).toBe(false);
     expect((await runFeatureCPolicyCrossCheckAndDraft(ai, redactedSummary, report, [restricted])).ok).toBe(false);
 
     const invalidFinding = { ...report, flags: [{ ...report.flags[0], ruleId: restricted as typeof report.flags[0]["ruleId"] }] };
-    expect((await runFeatureBLineTriage(ai, redactedSummary, invalidFinding)).ok).toBe(false);
+    expect((await runFeatureBLineTriage(ai, redactedSummary, invalidFinding, true)).ok).toBe(false);
     expect((await runFeatureCPolicyCrossCheckAndDraft(ai, redactedSummary, invalidFinding)).ok).toBe(false);
     expect(generateContent).not.toHaveBeenCalled();
   });
@@ -118,9 +118,20 @@ it("retries malformed device output once with the same validated prompt", async 
     .mockResolvedValueOnce({ response: { text: () => 'Here is the result:\n```json\n{"summary":"Ask whether both charges belong."}\n```', inferenceSource: "in_cloud" } });
   vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
 
-  const result = await runFeatureBLineTriage(ai, redactedSummary, report);
+  const result = await runFeatureBLineTriage(ai, redactedSummary, report, true);
   expect(result.result).toMatchObject({ summary: "Ask whether both charges belong.", inferenceSource: "in_cloud" });
   expect(getGenerativeModel).toHaveBeenNthCalledWith(1, ai, expect.objectContaining({ mode: InferenceMode.PREFER_ON_DEVICE }));
   expect(getGenerativeModel).toHaveBeenNthCalledWith(2, ai, expect.objectContaining({ mode: InferenceMode.ONLY_IN_CLOUD }));
   expect(generateContent.mock.calls[0][0]).toBe(generateContent.mock.calls[1][0]);
+});
+
+it("keeps an explanation on-device when cloud fallback was not authorized", async () => {
+  const claim = SYNTHETIC_SAMPLE_CASES[2].buildClaim();
+  const report = runDeterministicAudit(claim);
+  const { redactedSummary } = redactClaimDocument(claim);
+  const generateContent = vi.fn().mockRejectedValue(new Error("Nano unavailable"));
+  vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
+
+  expect((await runFeatureBLineTriage(ai, redactedSummary, report, false)).ok).toBe(false);
+  expect(getGenerativeModel).toHaveBeenCalledExactlyOnceWith(ai, expect.objectContaining({ mode: InferenceMode.ONLY_ON_DEVICE }));
 });

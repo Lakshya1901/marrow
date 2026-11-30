@@ -1,0 +1,17 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only this document is public. Its three fields describe a public dataset release.
+    // It is maintained by project administrators, with all browser writes denied.
+    match /publicCatalog/datasetRelease {
+      allow get: if resource.data.keys().hasOnly(['version', 'publishedOn', 'notice'])
+        && resource.data.version is string
+        && resource.data.version.matches('^[0-9]{4}[.][0-9]{2}([.][0-9]+)?$')
+        && resource.data.publishedOn is string
+        && resource.data.publishedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && resource.data.notice is string
+        && resource.data.notice.size() <= 240;
+    }
+  }
+}
