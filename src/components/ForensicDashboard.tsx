@@ -143,6 +143,20 @@ export function ForensicDashboard() {
       });
       if (request.current !== token) return;
       const text = [rawText, ...texts].filter(Boolean).join("\n");
+      const sections = /\.pdf$/i.test(filename) ? parsePdfBillSections(text, filename) : [];
+      if (sections.length) {
+        const omittedPages = reading.omittedPages + unreadPages;
+        for (const { claim } of sections) {
+          if (omittedPages) claim.extractionIncomplete = {
+            isIncomplete: true,
+            reason: "Some pages could not be scanned or some charges were unclear.",
+            omittedPagesOrLines: omittedPages + (claim.extractionIncomplete?.omittedPagesOrLines ?? 0),
+          };
+        }
+        setBillSections(sections);
+        openClaim({ ...sections[0].claim, extractionMethod: "local_ocr" });
+        return;
+      }
       const service = firebase ?? await initializeMarrowFirebase();
       let extracted = null;
       if (text && service.ai && await checkOnDeviceNanoAvailability() === "available") {

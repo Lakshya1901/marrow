@@ -14,7 +14,7 @@ const eobRow = /^(\d{5}|[A-Z]\d{4}|\d{4}[A-Z])(?:-\s*([A-Z0-9]{2}))?\s+(.+?)\s+(
 export function parsePdfBillSections(text: string, filename: string): PdfBillSection[] {
   const body = text
     .replace(/^\[Page \d+\][^\S\n]*$/gm, "")
-    .split(/^\s*(?:ground[- ]truth\s+)?audit key\b/im)[0];
+    .split(/^\s*(?:(?:ground[- ]truth|developer)\s+)?audit key\b/im)[0];
   const sections = body.split(/\n(?=Test Case \d+\s*:)/i);
   return sections.flatMap((section, index) => {
     const header = /(?:Qty\s+Unit Charge\s+Total Charge|Billed\s+Allowed\s+Plan Paid\s+Adj\s*\/\s*Denial\s+Code\s+EOB Pat\. Resp\.)/i.exec(section);
@@ -61,14 +61,14 @@ export function parsePdfBillSections(text: string, filename: string): PdfBillSec
     const incomplete = rows.length !== lineItems.length ||
       (statedBilled != null && parseMoneyStringToMinor(statedBilled) !== billed) ||
       (eobTotals.length === 5 && parseMoneyStringToMinor(eobTotals[0][1]) !== billed);
-    const amountDue = section.match(/(?:Amount Due from Patient(?:\s*\([^)]*\))?|Balance Billed to Patient)\s*:?\s*\$([\d,]+\.\d{2})/i)?.[1];
+    const amountDue = section.match(/(?:Amount Due from Patient(?:\s*\([^)]*\))?|(?:Patient Balance Due|Balance Billed to Patient)(?:\s*\([^)]*\))?)\s*:?\s*\$([\d,]+\.\d{2})/i)?.[1];
     const paid = section.match(/Insurance (?:Plan )?Paid\s*:?\s*[-−]?\$([\d,]+\.\d{2})/i)?.[1];
     const eobShare = lineItems.reduce((sum, line) => sum + (line.patientRespMinor ?? 0), 0);
     const eobPaid = lineItems.reduce((sum, line) => sum + (line.paidMinor ?? 0), 0);
     const matchesEobTotals = eobTotals.length === 5 &&
       parseMoneyStringToMinor(eobTotals[2][1]) === eobPaid && parseMoneyStringToMinor(eobTotals[4][1]) === eobShare;
     const usEvidence = !base.countryCode && /\$/.test(table) &&
-      (/\bNPI\s*\/\s*Tax ID\s+\d{10}\b/i.test(section) || isEob);
+      (/\bNPI(?:\s*\/\s*Tax ID)?\s*:?\s*\d{10}\b/i.test(section) || isEob);
     const title = section.match(/^Test Case \d+\s*:\s*([^\n(]+)/i)?.[1].trim() ||
       (isEob ? "Insurance statement" : "Itemized bill");
 

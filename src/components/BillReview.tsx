@@ -166,6 +166,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const chargesToReview = patientChargesToReview(claim, report);
   const estimate = chargesToReview?.total ?? null;
   const savings = estimate != null && (patientShare == null || estimate <= patientShare) ? estimate : null;
+  const billedReviewLines = report.lineComparisons.filter((line) => line.reviewableDiscrepancyMinor > 0);
+  const billedReviewTotal = savings == null && claim.currency !== "XXX"
+    ? billedReviewLines.reduce((sum, line) => sum + line.reviewableDiscrepancyMinor, 0) : 0;
   const showDuplicateOnly = chargesToReview?.amounts.length === 1 && chargesToReview.amounts[0].line.id === duplicate?.id;
   const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
   const fullBill = report.totalBilledMinor;
@@ -257,12 +260,15 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
         <figcaption>
           <p id="bill-visual" className="text-sm font-semibold">Potential savings</p>
-          <p id="potential-savings" className={`marrow-amount mt-1 ${savings == null ? "text-3xl sm:text-4xl" : "text-5xl sm:text-6xl"}`}>
-            {savings == null ? "Estimate unavailable" : money(savings, claim.currency)}
+          {billedReviewTotal > 0 && <p className="mt-2 text-sm text-muted">Billed charges to review</p>}
+          <p id="potential-savings" className={`marrow-amount mt-1 ${savings == null && billedReviewTotal === 0 ? "text-3xl sm:text-4xl" : "text-5xl sm:text-6xl"}`}>
+            {savings == null && billedReviewTotal === 0 ? "Estimate unavailable" : money(savings ?? billedReviewTotal, claim.currency)}
           </p>
           <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
             {savings == null
-              ? "The available bill details don’t support a savings estimate yet. You can still review the charges below."
+              ? billedReviewTotal > 0
+                ? "Your insurer’s line-by-line amounts are needed to estimate how much you personally could save."
+                : "The available bill details don’t support a savings estimate yet. You can still review the charges below."
               : showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
                 : isCombinedExample
@@ -299,6 +305,10 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           {savings != null && chargesToReview ? <ul className="mt-2 space-y-1">
             {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
               <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
+            </li>)}
+          </ul> : billedReviewTotal > 0 ? <ul className="mt-2 space-y-1">
+            {billedReviewLines.map((line) => <li key={line.lineId} className="flex justify-between gap-3">
+              <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(line.reviewableDiscrepancyMinor, claim.currency)}</span>
             </li>)}
           </ul> : <p className="mt-2 text-muted">
             See the itemized chart below for the billed charges. Any amounts flagged for review are billed amounts.
