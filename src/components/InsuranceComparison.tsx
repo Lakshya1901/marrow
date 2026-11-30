@@ -39,10 +39,26 @@ export function InsuranceComparison({ currency, hospitalShare, hospitalShareFrom
     <section className="my-6 border-y border-rule py-5" aria-labelledby="insurance-comparison">
       <h2 id="insurance-comparison" className="marrow-heading text-2xl">What the hospital and insurer say you owe</h2>
       {comparison && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-3" aria-live="polite">
-          <div><p className="text-sm text-muted">Hospital asks for</p><p className="text-xl tabular-nums">{amount(comparison.hospitalShare)}</p></div>
-          <div><p className="text-sm text-muted">Insurer says you owe</p><p className="text-xl tabular-nums">{amount(comparison.insuranceShare)}</p></div>
-          <div><p className="text-sm text-muted">{comparison.difference > 0 ? "Hospital asks for more by" : comparison.difference < 0 ? "Hospital asks for less by" : "Difference"}</p><p className="text-xl font-semibold tabular-nums text-brand">{amount(Math.abs(comparison.difference))}</p></div>
+        <div className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto]" aria-live="polite">
+          <div className="space-y-3">
+            {[
+              { label: "Hospital asks for", value: comparison.hospitalShare, color: "bg-brand" },
+              { label: "Insurer says you owe", value: comparison.insuranceShare, color: "bg-[#71866d]" },
+            ].map(({ label, value, color }) => (
+              <div key={label}>
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted">
+                  {label}<strong className="font-medium tabular-nums text-ink">{amount(value)}</strong>
+                </p>
+                <div className="mt-1 h-3 overflow-hidden rounded-sm bg-sheet" aria-hidden="true">
+                  <div className={`h-full ${color}`} style={{ width: `${value / Math.max(1, comparison.hospitalShare, comparison.insuranceShare) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="self-center sm:border-l sm:border-rule sm:pl-6">
+            <p className="text-sm text-muted">{comparison.difference > 0 ? "Hospital asks for more by" : comparison.difference < 0 ? "Hospital asks for less by" : "Difference"}</p>
+            <p className="marrow-amount text-3xl text-brand">{amount(Math.abs(comparison.difference))}</p>
+          </div>
         </div>
       )}
       {comparison && <p className="mt-3 text-sm text-muted">

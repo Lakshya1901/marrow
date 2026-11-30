@@ -164,14 +164,23 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const statementGap = statement.confirmed && statement.patientShareMinor != null && patientShare != null
     ? patientShare - statement.patientShareMinor : null;
   const chargesToReview = patientChargesToReview(claim, report);
-  const savings = chargesToReview?.total ?? null;
+  const estimate = chargesToReview?.total ?? null;
+  const savings = estimate != null && (patientShare == null || estimate <= patientShare) ? estimate : null;
   const showDuplicateOnly = chargesToReview?.amounts.length === 1 && chargesToReview.amounts[0].line.id === duplicate?.id;
   const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
   const fullBill = report.totalBilledMinor;
   const insurancePaid = statement.paidMinor ?? getInsurancePaid(claim);
-  const showFullBill = !claim.extractionIncomplete?.isIncomplete && patientShare != null && fullBill > 0 &&
-    insurancePaid != null && insurancePaid >= 0 && insurancePaid + patientShare <= fullBill;
-  const otherAmount = showFullBill ? fullBill - patientShare - insurancePaid : 0;
+  const allocatedShare = savings == null && statement.confirmed ? statement.patientShareMinor ?? patientShare : patientShare;
+  const showFullBill = !claim.extractionIncomplete?.isIncomplete && allocatedShare != null && allocatedShare >= 0 &&
+    fullBill > 0 && insurancePaid != null && insurancePaid >= 0 && insurancePaid + allocatedShare <= fullBill;
+  const chartTotal = showFullBill ? fullBill : savingsPercent != null ? patientShare : null;
+  const chartSegments = [
+    { label: "Paid by insurance", amount: showFullBill ? insurancePaid : null, color: "bg-[#86749c]" },
+    { label: "Adjustments or amounts to reconcile", amount: showFullBill ? fullBill - allocatedShare - insurancePaid : null, color: "bg-rule" },
+    { label: "Potential savings", amount: savings, color: "bg-action" },
+    { label: savingsPercent != null ? "Your share after potential savings" : statement.confirmed ? "Your share on the insurer statement" : "Your share",
+      amount: showFullBill || savingsPercent != null ? (allocatedShare ?? 0) - (savings ?? 0) : null, color: "bg-[#71866d]" },
+  ].filter((segment): segment is { label: string; amount: number; color: string } => segment.amount != null && segment.amount > 0);
   const question = isCombinedExample && duplicate
     ? "I had one knee MRI. Can you check why it appears on lines 1 and 3, and confirm what I owe?"
     : duplicate
@@ -234,11 +243,12 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       {claim.lineItems.some((line) => line.carcCodes.includes("PR-242")) && <p className="mb-4 text-sm leading-relaxed text-muted">
         The insurer used code PR-242. Ask the insurer to verify the provider’s network status and explain the amount assigned to you.
       </p>}
-      {savings != null && (
-        <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
-          <figcaption>
-            <p className="text-sm font-semibold">Potential savings</p>
-            <p id="potential-savings" className="marrow-amount mt-1 text-5xl sm:text-6xl">{money(savings, claim.currency)}</p>
+      {(savings != null || chartTotal != null) && (
+        <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
+          <figcaption id="bill-visual">
+            <p className="text-sm font-semibold">{savings != null ? "Potential savings" : "Full bill breakdown"}</p>
+            <p id={savings != null ? "potential-savings" : undefined} className="marrow-amount mt-1 text-5xl sm:text-6xl">{money(savings ?? fullBill, claim.currency)}</p>
+            {savings != null && (
             <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
               {showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
@@ -246,28 +256,26 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
                   ? "This is the most Casey could save if all four listed charges are corrected. The brain MRI makes up most of the estimate and depends on the insurer’s appeal decision."
                   : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
             </p>
+            )}
           </figcaption>
-          {savingsPercent != null && patientShare != null && (
+          {chartTotal != null && (
             <div className="mt-5 border-t border-rule pt-4">
-              <p className="text-sm font-medium"><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</p>
-              <p className="mt-1 text-sm text-muted">
-                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "This bar covers the share listed on the bill. Compare your insurer’s statement to confirm what insurance paid."}
-              </p>
-              <div className="my-3 flex h-4 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
-                {showFullBill && <span className="bg-[#aca3c1]" style={{ width: `${insurancePaid / fullBill * 100}%` }} />}
-                {otherAmount > 0 && <span className="bg-rule" style={{ width: `${otherAmount / fullBill * 100}%` }} />}
-                <span className="bg-action" style={{ width: `${savings / (showFullBill ? fullBill : patientShare) * 100}%` }} />
-                <span className="bg-[#9eae99]" style={{ width: `${(patientShare - savings) / (showFullBill ? fullBill : patientShare) * 100}%` }} />
+              {savingsPercent != null && patientShare != null && <p className="text-sm font-medium"><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</p>}
+              {savings != null && <p className="mt-1 text-sm text-muted">
+                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "This bar covers the share listed on the bill."}
+              </p>}
+              <div className="my-3 flex h-5 overflow-hidden rounded-sm" aria-hidden="true">
+                {chartSegments.map(({ label, amount, color }) => <span key={label} className={color} style={{ width: `${amount / chartTotal * 100}%` }} />)}
               </div>
-              <ul className="grid gap-2 text-xs text-muted sm:grid-cols-2 sm:text-sm">
-                {showFullBill && <li><span className="mr-1.5 inline-block size-2.5 bg-[#aca3c1]" aria-hidden="true" />Covered by insurance · {money(insurancePaid, claim.currency)}</li>}
-                {otherAmount > 0 && <li><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Adjustments or amounts to reconcile · {money(otherAmount, claim.currency)}</li>}
-                <li><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Potential savings · {money(savings, claim.currency)}</li>
-                <li><span className="mr-1.5 inline-block size-2.5 bg-[#9eae99]" aria-hidden="true" />Your share of the bill · {money(patientShare - savings, claim.currency)} after potential savings</li>
+              <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
+                {chartSegments.map(({ label, amount, color }) => <li key={label} className="flex items-baseline gap-2">
+                  <span className={`size-2.5 shrink-0 ${color}`} aria-hidden="true" />
+                  <span>{label} · <strong className="font-medium tabular-nums text-ink">{money(amount, claim.currency)}</strong></span>
+                </li>)}
               </ul>
             </div>
           )}
-          {!showDuplicateOnly && chargesToReview && <details open={isCombinedExample || undefined} className="mt-4 text-sm">
+          {savings != null && !showDuplicateOnly && chargesToReview && <details open={isCombinedExample || undefined} className="mt-4 text-sm">
             <summary className="cursor-pointer font-medium">See the charges included</summary>
             <ul className="mt-2 space-y-1">
               {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
@@ -282,6 +290,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           </details>}
         </figure>
       )}
+      {chartTotal == null && <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />}
       {duplicate && savings == null && <p className="mt-5 text-sm text-muted">The possible duplicate is worth checking. We don’t have enough information to estimate how much your balance could change.</p>}
 
       <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
@@ -381,7 +390,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           </li>;
         })}</ul>
       </details>}
-      <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />
+      {chartTotal != null && <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />}
       <details className="mt-3 pt-2">
         <summary className="cursor-pointer py-2 font-medium">How we checked</summary>
         <dl className="my-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
