@@ -327,7 +327,7 @@ export function ForensicDashboard() {
                 <span className="block text-brand italic">your medical bill.</span>
               </h1>
               <p className="mt-5 max-w-[43ch] text-base leading-relaxed text-muted">
-                See an itemized breakdown, find charges worth questioning, and draft a message to your billing office.
+                Spot duplicate charges, question higher-than-expected doctor or hospital bills, and challenge insurance denials. Marrow shows what you could save and helps you draft a message.
               </p>
             </div>
             <div className="flex flex-col gap-1 border-t border-rule pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">

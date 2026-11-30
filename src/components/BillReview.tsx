@@ -207,23 +207,26 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       {savings != null && (
         <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
           <figcaption>
-            <p className="text-sm font-semibold">{showDuplicateOnly ? "Potential savings" : "Patient charges worth reviewing"}</p>
+            <p className="text-sm font-semibold">Potential savings</p>
             <p id="potential-savings" className="marrow-amount mt-1 text-5xl sm:text-6xl">{money(savings, claim.currency)}</p>
             <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
               {showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
-                : "This is the portion of your bill tied to the findings below. Any adjustment depends on what your billing office or insurer confirms. Price and ER billing-level estimates are shown separately."}
+                : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
             </p>
           </figcaption>
           {savingsPercent != null && patientShare != null && (
             <div className="mt-5 border-t border-rule pt-4">
-              <p className="text-sm font-medium">How it fits into your {money(patientShare, claim.currency)} share</p>
+              <p className="text-sm font-medium">Potential savings from your {money(patientShare, claim.currency)} share</p>
+              {!claim.extractionIncomplete?.isIncomplete && (
+                <p className="mt-1 text-sm text-muted">The full bill is {money(report.totalBilledMinor, claim.currency)}. The statement lists {money(patientShare, claim.currency)} as your share.</p>
+              )}
               <div className="my-3 flex h-3 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
                 <span className="bg-action" style={{ width: `${savingsPercent}%` }} />
               </div>
               <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted sm:text-sm">
-                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />{showDuplicateOnly ? "Possible duplicate" : "Charges to review"} · {money(savings, claim.currency)}</span>
-                <span><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Rest of your share · {money(patientShare - savings, claim.currency)}</span>
+                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Potential savings · {money(savings, claim.currency)}</span>
+                <span><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Your share after all corrections · {money(patientShare - savings, claim.currency)}</span>
               </div>
             </div>
           )}
@@ -241,11 +244,11 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
         <div>
-          <dt className="text-sm text-muted">{claim.extractionIncomplete?.isIncomplete ? "Charges we could read" : "Total billed"}</dt>
+          <dt className="text-sm text-muted">{claim.extractionIncomplete?.isIncomplete ? "Charges we could read" : "Full bill before insurance and adjustments"}</dt>
           <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(report.totalBilledMinor, claim.currency)}</dd>
         </div>
         {claim.patientResponsibilityMinor != null && <div>
-          <dt className="text-sm text-muted">Your share on the bill</dt>
+          <dt className="text-sm text-muted">Your share listed on the statement</dt>
           <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(claim.patientResponsibilityMinor, claim.currency)}</dd>
         </div>}
       </dl>

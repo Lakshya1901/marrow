@@ -10,7 +10,7 @@
 
 A medical bill can contain names, addresses and sensitive health information. Marrow reads the original on your device, checks itemized charges against billing rules, and can explain a finding online using a validated summary with personal details removed. In a 2023 KFF survey, 27% of insured U.S. adults said their insurer had paid less than expected for a medical bill at least once in the previous year. [KFF survey](https://www.kff.org/affordable-care-act/kff-survey-of-consumer-experiences-with-health-insurance/)
 
-Casey Nguyen, a fictional patient, receives one statement covering three visits. Two entries list the same knee MRI on the same date. The second entry assigns $490 to the patient. Marrow shows that amount as potential savings if the billing office confirms and removes the duplicate. The combined example shows $3,982 in patient charges worth reviewing across the possible duplicate, overlapping lab charges, and denied imaging. Any correction depends on what the provider or insurer confirms. The downloadable MRI-only sample still shows $490 in potential savings.
+Casey Nguyen, a fictional patient, receives one statement covering three visits. Two entries list the same knee MRI on the same date. The second entry assigns $490 to the patient. Marrow shows that amount as potential savings if the billing office confirms and removes the duplicate. The combined example shows $3,982 in potential savings across the possible duplicate, overlapping lab charges, and denied imaging. Any correction depends on what the provider or insurer confirms. The downloadable MRI-only sample still shows $490 in potential savings.
 
 ## How Marrow uses Firebase AI Logic
 
