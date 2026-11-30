@@ -6,7 +6,7 @@
 
 ## Try it
 
-Choose **Try the multi-visit example**. Casey has up to $3,982 in potential savings across a possible duplicate, overlapping lab charges, and a denied scan. See what would need to change, preview the data used for optional AI, and download a packet.
+Choose **Try the multi-visit example**. The fictional bill shows up to $3,982 in potential savings across a possible duplicate, overlapping lab charges, and a denied scan. See what would need to change, preview the data used for optional AI, and download a packet.
 
 ```sh
 npm ci

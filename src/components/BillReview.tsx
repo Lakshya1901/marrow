@@ -146,9 +146,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const date = duplicate ? serviceDate(duplicate.serviceDate) : "";
   const isCombinedExample = claim.format === "sample" && claim.id === "sample-combined-review";
   const overview = isCombinedExample
-    ? "Casey’s hospital rolled three visits into one statement. A knee MRI appears twice, two blood tests may already be included in a panel, and insurance denied a brain MRI."
+    ? "In this fictional example, Casey receives one hospital statement for three visits. A knee MRI appears twice, two blood tests may already be included in a panel, and insurance denied a brain MRI."
     : isStatementExample
-      ? "Casey’s hospital statement lists one knee MRI twice. The insurer’s explanation of benefits shows a lower amount due."
+      ? "In this fictional example, Casey’s hospital statement lists one knee MRI twice. The insurer’s explanation of benefits shows a lower amount due."
       : null;
   const summary = duplicate
     ? `The bill lists the same service ${evidence.length === 2 ? "twice" : `${evidence.length} times`}${date ? ` on ${date}` : ""}.`

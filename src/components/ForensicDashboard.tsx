@@ -322,7 +322,7 @@ export function ForensicDashboard() {
           <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
           <Link href="/how-it-works" prefetch={false} className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
           <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
-          <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">youtube.com</a>
+          <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
         </nav>
       </header>
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
