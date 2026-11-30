@@ -1,54 +1,104 @@
 # Marrow
 
-**Stop hidden hospital overcharges in seconds.**
+Stop overpaying medical bills, without your bill ever leaving your device.
 
-**Private by design. Relentless on billing errors.**
+## Inspiration
 
-Marrow helps patients compare a medical bill with what their insurer says they owe, find charges worth questioning, and prepare a dispute, reimbursement claim, or appeal. The original bill stays on their device.
+Medical bills are hard to read and full of private details. Patients who want help are usually told to upload the whole bill to a chatbot or an advocacy service. Many give up and pay. We wanted a way to check a bill without handing it over.
 
-[Public app](https://usemarrow.web.app/) · [Source](https://github.com/Lakshya1901/marrow) · [Architecture](docs/how-it-works.md) · [Firebase logic](https://usemarrow.web.app/firebase-logic) · [#BuildHybridAI rules](https://firebasehybridaihackathon.devpost.com/rules)
+Firebase AI Logic hybrid inference made that possible. It lets one app choose, per step, whether the model runs on the device or in the cloud.
 
-## Project description
+## What it does
 
-Casey Nguyen, a fictional patient, receives one hospital statement for three visits. Marrow identifies up to $3,982 in potential savings. The possible duplicate knee MRI accounts for $490, two potentially overlapping lab charges account for $42, and a denied brain MRI accounts for $3,450. The billing office can verify the duplicate and lab charges. The brain MRI depends on the plan’s terms and the insurer’s appeal decision. A separate emergency room benchmark flags a question for the billing office and contributes nothing to the estimate.
+Marrow checks a medical bill for billing errors in the browser. A rules engine looks for five problems: duplicate charges, prices above the published CMS rate, unbundled codes, an ER level that does not match a minor diagnosis, and denials that conflict with coverage terms.
 
-Patients can check charges, inspect published rate and coding sources, review the exact fields used for optional online AI, and download a packet. The patient can then attach it in the insurer’s official portal. A billing office or insurer decides whether to correct a charge.
+Then AI helps explain. Each flagged charge gets a plain-English explanation. Gemini Nano on the device answers first. If it is not available, the patient can allow a cloud fallback after previewing exactly what would be sent. A privacy router panel on every review shows where each step ran, how many bytes were sent and how long it took.
 
-## How Marrow uses Firebase
+The patient can then suggest letter wording online, edit it, and download an appeal packet. The review works offline. A de-identified checklist tracks the dispute from Reviewing to Resolved, with no sign-up.
 
-- **Firebase AI Logic** keeps raw extraction on Gemini Nano in `ONLY_ON_DEVICE`. Local parsing and OCR cover cases where Nano is unavailable. Explanations can use `ONLY_ON_DEVICE` or, when the patient allows online fallback, `PREFER_ON_DEVICE`. Optional letter wording can use `ONLY_IN_CLOUD` with the validated summary. The app displays the inference source reported by the SDK.
-- **App Check** supplies limited-use tokens for online AI when configured. **Remote Config** sets the benchmark flag threshold and can turn off online AI help. It cannot grant consent.
-- **Hosting** serves the app, OCR assets, and public data. **Firestore** serves public reference metadata and stores opt-in checklists scoped to a Firebase **Anonymous Auth** session. **Performance Monitoring** records real browser processing times using duration-only custom traces. Remote Config also controls the allowlisted online model and optional public notice.
+AI explains and rules calculate. Every dollar amount comes from the rules engine, and numbers are stripped from AI text.
 
-## How the project was built
+## How we built it
 
-Antigravity helped build the first version. Codex helped build the patient review, compare statements locally, separate confirmed insurance payments from adjustments, add opt-in hybrid explanation, and make the claim packet and data provenance testable. Confirm the original project start date before answering Devpost’s question about pre-existing projects.
+Next.js 15 and React 19, exported as a static site on Firebase Hosting.
+
+Firebase services:
+- Firebase AI Logic hybrid inference. ONLY_ON_DEVICE reads the raw bill with Gemini Nano and never falls back to the cloud. PREFER_ON_DEVICE explains findings. ONLY_IN_CLOUD suggests letter wording from de-identified findings. We read the inference source from each response and show it.
+- App Check with reCAPTCHA Enterprise and limited-use tokens, so there is no backend proxy or stored API key.
+- Remote Config for the price threshold, cloud model name, a cloud kill switch and a site notice.
+- Anonymous Authentication and Cloud Firestore. Checklists are owner-only. Public catalog documents are read-only.
+- Performance Monitoring with duration-only traces.
+- Firebase Hosting with a service worker for offline use.
+
+Data comes from dated public sources: the CMS Physician Fee Schedule and Clinical Laboratory Fee Schedule, NCCI code pairs and X12 remittance codes. We made nine realistic fictional sample bills. Unit tests and Playwright uploads check the expected result of each.
+
+We used AI coding tools: Antigravity for the first version, then Codex and Claude Code for the review flow, tests, documentation and diagrams.
+
+## Challenges
+
+- Keeping raw bills local while still using cloud AI. We split the work by sensitivity and blocked cloud fallback for raw bills in code.
+- Models can invent numbers. We keep them away from amounts and strip numbers from their text.
+- Most browsers do not have Gemini Nano yet. The cloud fallback, consent preview and a "Simulate no Nano" switch in the Route lab let anyone test both paths.
+- Showing the real source of each answer instead of assuming it.
+
+## Accomplishments
+
+- All three AI Logic inference modes in one product, each for a reason tied to data sensitivity.
+- A privacy router panel that makes the routing visible on every review.
+- A full review that runs offline.
+- Nine sample bills with verified expected results, so judges can test without a real bill.
+- No backend to run.
+
+## What we learned
+
+- Hybrid inference is a privacy tool, not only a latency tool.
+- Consent is more convincing with a visible payload preview.
+- Showing where each step ran builds more trust than describing it.
+- Clear rules for what AI may and may not do make safety checks simple.
+
+## What's next
+
+- Test on more real, de-identified bills and publish honest results.
+- More countries and rate schedules.
+- More coverage terms and appeal types.
+- Support for more document formats.
+
+## Built with
+
+firebase-ai-logic, gemini-nano, gemini, firebase-hosting, firebase-app-check, firebase-remote-config, firebase-authentication, cloud-firestore, firebase-performance-monitoring, next.js, react, typescript, tailwindcss, tesseract.js, jspdf, playwright, vitest, model-context-protocol, antigravity, codex, claude-code
+
+## Try it
+
+- Live app: https://usemarrow.web.app
+- Sample bills: https://usemarrow.web.app/samples
+- Firebase logic: https://usemarrow.web.app/firebase-logic
+- Source: https://github.com/Lakshya1901/marrow
+- Hackathon rules: https://firebasehybridaihackathon.devpost.com/rules
 
 ## Judge walkthrough
 
-1. Open Marrow and select **Try an example**. Review the $3,982 estimate and the four charges included.
-2. Compare the matching knee MRI lines, then review the lab charges and denial. Use the separate **Try the MRI comparison** example to see the hospital and insurer amounts side by side.
-3. Expand **Explain with Firebase AI**. On supported Chrome desktop with Nano ready, choose **Explain on this device**. Verify the result badge. On a browser without Nano, review the payload, allow online fallback, and verify the cloud result badge.
-4. Under **Take the next step**, select **Appeal an insurance decision**. Edit and download the packet. The example supports packet downloads. Portal filing is available when you open your own bill.
-5. Preview and save the de-identified checklist. Return to the landing page to change its status or delete it.
-6. Open **How it works** for the architecture and datasets, then **Firebase logic** to inspect App Check, Remote Config, the public catalog, the anonymous session, and observed processing times.
+1. Open https://usemarrow.web.app and choose "Try an example". Review the fictional bill and its savings estimate of up to $3,982.
+2. Look at the privacy router panel. It shows where each step ran: on device, cloud or rules engine.
+3. Open "Explain with Firebase AI". With Gemini Nano ready, choose "Explain on this device". Without it, preview the payload, allow online fallback and run it. Check the badge on the result.
+4. Under "Take the next step", choose an appeal, edit it, and download the packet.
+5. Open "Sample bills" and upload any of the nine fictional bills. Each shows its expected result.
+6. Open "Firebase logic". Read the master table, then use the Route lab to run a fixed payload through each mode. Turn on "Simulate no Nano" to see the cloud path.
+7. Optional: turn Wi-Fi off and review an example. It still works.
 
-## Demo transcript and shot list
+## Demo video shot list (target 2:45, under 3:00)
 
-Target **2:40–2:50**. Use the fictional multi-visit bill and the separate MRI comparison for the recording. Capture genuine inference badges. The narration below describes the code’s behavior. Show the two processing routes once they’ve returned a result in the recording setup.
+0:00 to 0:15, problem hook. A confusing hospital bill. "Three visits, one statement, and no idea what is wrong."
 
-| Time | Show | Narration |
-| --- | --- | --- |
-| 0:00–0:18 | Multi-visit example and estimate. Cut to the Marrow headline. | “Three visits. One hospital statement. In this fictional example, Casey has almost four thousand dollars in charges worth questioning. But which ones belong on the bill, and who can fix them? This is Marrow. Stop hidden hospital overcharges in seconds.” |
-| 0:18–0:52 | Open the multi-visit example and show the itemized estimate. | “There’s $490 for a possible duplicate knee MRI and $42 for two lab tests that may already be included in a panel. The remaining $3,450 is a denied brain scan. That’s the biggest amount, and it depends on the insurer’s decision. The emergency room benchmark gives Casey another question to ask and stays out of the savings total.” |
-| 0:52–1:30 | Explain on a supported Chrome desktop. Show the preview and then a separate browser without Nano using opt-in fallback. | “A medical bill reveals a lot about you. Marrow reads the original locally. Firebase AI Logic can explain the finding with Gemini Nano on the device. In a browser without Nano, I preview the billing fields and allow cloud fallback. Here’s the result from Gemini Flash Lite. The local rules produced the same dollar amounts in both browsers.” |
-| 1:30–2:06 | Open the suggested hospital question, then select the insurance appeal and download the PDF. | “Casey has two places to go. Ask the billing office why the knee scan appears twice and whether those tests were billed separately for a reason. For the denied brain scan, prepare an appeal packet, then open the insurer’s official portal and choose what to attach.” |
-| 2:06–2:32 | Save a checklist, then open Firebase logic. | “This checklist has just the fields shown here. Firebase Auth gives this browser an anonymous session, and Firestore keeps its checklist private. In Firebase logic, you can see App Check, the active Remote Config values, and the times for processing paths we actually ran.” |
-| 2:32–2:48 | Return to the headline and show the web URL and repository. | “Before you pay a confusing medical bill, check what you actually owe. Try an example at usemarrow.web.app. Stop hidden hospital overcharges in seconds.” |
+0:15 to 0:45, example review. "Try an example". Show the $3,982 estimate and the flagged charges.
 
-## Recording and release notes
+0:45 to 1:20, privacy router and on-device explanation. Show the panel, then "Explain on this device" with the on-device badge.
 
-- Keep screenshots of the itemized savings estimate, both observed AI routes, the appeal packet, and the dataset table.
-- The YouTube link is pending. Publish the actual video and use its URL in Devpost. The home page temporarily links to youtube.com.
-- A supported Chrome inference run must be observed before claiming a successful on-device demo. Confirm App Check, Remote Config and the optional Firestore record on the hosting project you record.
-- Marrow prepares a handoff to an official portal. The insurer receives documents only when the patient submits there. The patient records any status shown in Marrow.
+1:20 to 1:50, cloud fallback. In a second browser without Nano, or the Route lab with "Simulate no Nano", preview the payload, allow it and show the cloud badge. Note that the rules engine gave the same amounts.
+
+1:50 to 2:05, offline. Turn on airplane mode and run the review again.
+
+2:05 to 2:20, appeal packet. "Take the next step", edit and download.
+
+2:20 to 2:40, Firebase logic page. Master table, App Check status, Remote Config values.
+
+2:40 to 2:45, closing. Show usemarrow.web.app and say the tagline: stop overpaying medical bills, without your bill ever leaving your device.
