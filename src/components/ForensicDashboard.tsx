@@ -313,7 +313,7 @@ export function ForensicDashboard() {
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void ingest(file); }}>
       <header className="flex min-h-20 flex-wrap items-center justify-between gap-x-4 border-b border-rule py-2">
-        <button type="button" onClick={begin} className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-brand">
+        <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 text-brand">
           <Image src="/marrow-mark.png" alt="" width={30} height={30} />
           <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
         </button>
