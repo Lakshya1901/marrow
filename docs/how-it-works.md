@@ -2,27 +2,6 @@
 
 [Open the app](https://usemarrow.web.app/) · [How it works in the app](https://usemarrow.web.app/how-it-works)
 
-## Control flow
-
-```mermaid
-flowchart TD
-  A["Open a bill or try the fictional case"] --> B["Read the original in the browser"]
-  B --> C{"Local parser or OCR has enough detail?"}
-  C -->|Yes| D["Check charges with local rules and dated reference data"]
-  C -->|Needs help| E["Try Firebase AI Logic ONLY_ON_DEVICE"]
-  E -->|Read| D
-  E -->|Unavailable| F["Ask for a clearer itemized copy"]
-  D --> G["Compare matching insurer statement amounts, if supplied"]
-  G --> H{"Request an AI explanation?"}
-  H -->|Skip| K["Review findings and edit a packet"]
-  H -->|On device| I["Gemini Nano via ONLY_ON_DEVICE"]
-  H -->|Allow online fallback| J["Validate summary and run PREFER_ON_DEVICE"]
-  J --> L["Gemini Nano or Gemini Flash Lite"]
-  I --> K
-  L --> K
-  K --> M["Download PDF and use the official filing channel"]
-```
-
 ## Architecture and data boundaries
 
 ```mermaid

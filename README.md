@@ -2,7 +2,7 @@
 
 **Make every charge answer for itself.** Compare a medical bill with what insurance says you owe, flag questionable charges, and prepare a dispute or claim packet. The original bill stays on your device.
 
-[Open Marrow](https://usemarrow.web.app/) · [How it works](https://usemarrow.web.app/how-it-works) · [Architecture and control flow](docs/how-it-works.md) · [Dataset](src/data) · [Firebase setup](FIREBASE_SETUP.md)
+[Open Marrow](https://usemarrow.web.app/) · [How it works](https://usemarrow.web.app/how-it-works) · [Architecture](docs/how-it-works.md) · [Dataset](src/data) · [Firebase setup](FIREBASE_SETUP.md)
 
 ## Try it
 

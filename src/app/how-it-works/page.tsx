@@ -11,36 +11,32 @@ export const metadata: Metadata = {
   description: "See how Marrow reviews bills, what data it uses, and where Firebase AI runs.",
 };
 
-const comparisons = [
-  { name: "CMS billing guides", url: SITE.cmsBill, use: "Walk patients through checking an itemized bill and comparing it with an insurer’s statement.", marrow: "Put the two amounts side by side, flag repeated or overlapping charges, and turn the findings into questions for the billing office." },
-  { name: "Goodbill", url: SITE.goodbill, use: "Offers claim review and hospital bill advocacy for self-funded plans and their members.", marrow: "Start a self-service review without an account, preview online AI data, and take the resulting packet to whichever official channel applies." },
-  { name: "Dollar For", url: SITE.dollarFor, use: "Screens patients for hospital financial assistance and helps eligible patients apply.", marrow: "Review specific charges and insurer decisions. Patients can also use Dollar For to check financial assistance." },
-];
-
-const stages = [
+const architecture = [
   {
-    title: "Read your bill",
-    device: "PDF or photo → itemized charges",
-    service: "Hosting + AI Logic",
-    detail: "Firebase Hosting delivers the app and OCR files. On supported Chrome devices, Firebase AI Logic can use Gemini Nano in device-only mode to read the bill. The browser can also extract PDF text or scan the image with local OCR.",
+    title: "Your browser",
+    summary: "Original bill → local review",
+    nodes: [
+      ["Read the bill", "Extract text from a PDF or use local OCR. On supported Chrome devices, Firebase AI Logic can also run Gemini Nano on your device."],
+      ["Check the charges", "Local rules use public rate snapshots, coding edits, and denial codes. You can enter the amounts shown on your insurer’s statement to compare them."],
+      ["Preview the summary", "Before requesting online AI help, you can inspect the validated billing codes, amounts, and findings that would be sent."],
+    ],
   },
   {
-    title: "Check the charges",
-    device: "Charges + public datasets → findings",
-    service: "Hosted datasets + Remote Config",
-    detail: "Marrow checks for duplicate charges, code pairs typically billed together, rates above published benchmarks, and insurer denial codes. The browser runs the checks against dated public snapshots. Remote Config sets the rate flag threshold. Firestore can provide a public dataset release record, with a bundled record available as a fallback.",
+    title: "Firebase",
+    summary: "App delivery, settings, and optional AI",
+    nodes: [
+      ["Hosting", "Delivers the app, OCR files, and public dataset snapshots to your browser."],
+      ["Remote Config", "Sets the rate flag threshold and can disable online AI help."],
+      ["Firestore", "Can supply the public dataset release record. A bundled copy is available in the app."],
+      ["App Check → AI Logic", "App Check protects cloud requests. If you choose online help, AI Logic can fall back to cloud Gemini for explanations or use it for letter wording."],
+    ],
   },
   {
-    title: "Explain the findings",
-    device: "Findings → questions you can ask",
-    service: "AI Logic + App Check",
-    detail: "Marrow can explain findings locally. If you allow online fallback, the browser validates a summary of billing codes, amounts and flagged rules. AI Logic prefers Gemini Nano and can fall back to cloud Gemini. App Check verifies requests to the cloud service.",
-  },
-  {
-    title: "Prepare your response",
-    device: "Findings → editable letter and PDF",
-    service: "Optional cloud wording",
-    detail: "You can draft and download a packet in the browser. If you request online wording, the same privacy check limits what is sent to AI Logic in cloud-only mode. Remote Config can disable cloud help. You choose what to send through the billing office or insurer’s official channel.",
+    title: "Official filing channel",
+    summary: "Editable letter and PDF → insurer or hospital",
+    nodes: [
+      ["Review and submit", "Edit and download your packet in the browser. You choose what to attach and send through your insurer’s or hospital’s official channel."],
+    ],
   },
 ];
 
@@ -55,35 +51,34 @@ export default function HowItWorksPage() {
       <div className="space-y-10 py-8 sm:py-12">
         <header className="border-t-2 border-brand bg-sheet p-6 sm:p-8">
           <h1 className="marrow-heading text-4xl sm:text-6xl">How Marrow works</h1>
-          <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">Compare what the hospital asks for with what your insurer says you owe. See the original charges, the checks behind each finding, and what you can share when you’re ready.</p>
+          <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">Your original bill stays in your browser. Firebase delivers the app and its public reference data, and can help explain findings when you request it.</p>
         </header>
-        <figure aria-labelledby="flow">
-          <h2 id="flow" className="marrow-heading text-3xl">From bill to response</h2>
-          <figcaption className="mt-2 max-w-[66ch] text-sm leading-relaxed text-muted">
-            Follow the arrows down through your review. Open a Firebase step to see what it handles and what stays in your browser.
-          </figcaption>
-          <div className="mt-5 hidden grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] gap-x-3 text-sm font-semibold text-action sm:grid">
-            <p>In your browser</p><span /><p>Firebase and data</p>
-          </div>
-          <ol className="mt-2">
-            {stages.map(({ title, device, service, detail }, index) => (
-              <li key={title} className="grid items-start gap-x-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]">
-                <div className="border border-rule border-l-4 border-l-brand bg-sheet px-4 py-3">
+        <figure aria-labelledby="architecture">
+          <h2 id="architecture" className="marrow-heading text-3xl">Architecture</h2>
+          <figcaption className="mt-2 text-sm text-muted">Select any item to see what it handles.</figcaption>
+          <div className="mt-5 grid items-start gap-4 sm:grid-cols-2">
+            {architecture.map(({ title, summary, nodes }, index) => (
+              <div key={title} className={index === 2 ? "sm:col-span-2" : undefined}>
+                {index === 1 && <div className="mb-3 space-y-1 text-sm text-action">
+                  <p>Firebase → browser. Firebase delivers the app, public data, and settings to your browser.</p>
+                  <p>Browser → Firebase. Your browser sends a validated summary when you request online help.</p>
+                </div>}
+                {index === 2 && <p className="mb-3 text-sm text-action">↓ Browser → official filing channel</p>}
+                <section className="border border-rule border-t-2 border-t-brand bg-sheet p-4">
                   <h3 className="font-semibold">{title}</h3>
-                  <p className="mt-1 text-sm text-muted">{device}</p>
-                </div>
-                <span aria-hidden="true" className="hidden self-start pt-4 text-center text-xl text-action sm:block">↔</span>
-                <details className="ml-4 border-l border-rule bg-paper pl-3 sm:ml-0 sm:border sm:pl-0">
-                  <summary className="cursor-pointer px-3 py-3 text-sm font-medium text-action">{service}</summary>
-                  <div className="px-3 pb-3 text-sm leading-relaxed text-muted">
-                    <p>{detail}</p>
-                    {index === 1 && <a href="#datasets" className="mt-2 inline-block text-action underline underline-offset-4">See dataset sources</a>}
+                  <p className="mt-1 text-sm text-muted">{summary}</p>
+                  <div className="mt-3 divide-y divide-rule border-t border-rule">
+                    {nodes.map(([label, description]) => (
+                      <details key={label}>
+                        <summary className="cursor-pointer py-2 text-sm font-medium text-action">{label}</summary>
+                        <p className="pb-3 text-sm leading-relaxed text-muted">{description}</p>
+                      </details>
+                    ))}
                   </div>
-                </details>
-                {index < stages.length - 1 && <span aria-hidden="true" className="block py-1 pl-5 text-xl leading-none text-brand sm:col-span-3">↓</span>}
-              </li>
+                </section>
+              </div>
             ))}
-          </ol>
+          </div>
         </figure>
         <section aria-labelledby="datasets">
           <h2 id="datasets" className="marrow-heading text-3xl">The datasets behind each check</h2>
@@ -103,20 +98,6 @@ export default function HowItWorksPage() {
             </table>
           </div>
           <a href={`${SITE.github}/tree/main/src/data`} className="mt-3 inline-flex min-h-11 items-center text-sm text-action underline underline-offset-4">Browse the dataset and fictional examples on GitHub</a>
-        </section>
-        <section aria-labelledby="comparison">
-          <h2 id="comparison" className="marrow-heading text-3xl">How Marrow compares</h2>
-          <dl className="mt-3 divide-y divide-rule">
-            {comparisons.map(({ name, url, use, marrow }) => <div key={name} className="py-3">
-              <dt className="font-semibold"><a href={url} target="_blank" rel="noreferrer" className="text-action underline">{name}</a></dt>
-              <dd className="mt-1 text-sm leading-relaxed text-muted">{use} <strong className="text-ink">With Marrow.</strong> {marrow}</dd>
-            </div>)}
-          </dl>
-        </section>
-        <section aria-labelledby="privacy">
-          <h2 id="privacy" className="marrow-heading text-3xl">Share only what you choose</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">The bill and statement comparison live in this browser session. Marrow gives hospitals and insurers no way to access your review. For optional online AI, you can inspect the procedure codes, amounts, and flagged rules before sending. Even without your name, billing codes can reveal information about your care. You can keep AI on-device or use the rules and downloads without AI.</p>
-          <p className="mt-3 text-sm leading-relaxed text-muted">Use the portal address on your insurer’s card, official website, or denial notice. When you submit there, your insurer receives the documents you attach. If you get a suspicious call, text, or email, contact the insurer through the number on your card.</p>
         </section>
       </div>
       <footer className="flex flex-wrap gap-x-5 border-t border-rule py-3 text-sm text-action">
