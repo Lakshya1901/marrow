@@ -30,15 +30,15 @@ Marrow checks a medical bill for billing errors in your browser. Then it uses Fi
 
 | Problem patients face | How it's handled today | Firebase tool | What Marrow does now | See it live |
 | --- | --- | --- | --- | --- |
-| Bills hold sensitive health and identity data | Chatbots and advocacy services need the full bill uploaded | AI Logic `ONLY_ON_DEVICE` (Gemini Nano) | Reads the raw bill on the device. Cloud fallback for raw bills is blocked in code. | Privacy router on every review |
-| Billing codes are hard to understand | Patients decode CMS guides alone; chatbots can invent amounts | AI Logic `PREFER_ON_DEVICE` | Plain-English explanation of each flagged charge on Gemini Nano first; cloud Gemini only with consent and de-identified data. Amounts come from the rules engine. | Explanations next to each flagged charge |
-| Writing an appeal is hard | Templates or paid advocates | AI Logic `ONLY_IN_CLOUD` | Suggests letter wording from de-identified findings; the patient edits before downloading | "Suggest wording online" |
-| A public AI endpoint can be abused | A backend proxy holding an API key | App Check (reCAPTCHA Enterprise, limited-use tokens) | No server to run; only the real app can call the model | [Firebase logic page](https://usemarrow.web.app/firebase-logic) |
-| Model or threshold changes need a redeploy | Ship a new build | Remote Config | Switch the model, price threshold, cloud kill switch and notice live | [Firebase logic page](https://usemarrow.web.app/firebase-logic) |
-| Tracking a dispute needs an account | Sign-ups or spreadsheets | Anonymous Auth + Firestore owner-only rules | A de-identified checklist from "Reviewing" to "Resolved", with no sign-up | [Firebase logic page](https://usemarrow.web.app/firebase-logic) |
-| Reference data goes stale | Static PDFs and lists | Firestore public catalog | Dated, sourced releases of rates and filing links, read-only by rules | [Firebase logic page](https://usemarrow.web.app/firebase-logic) |
-| On-device AI must stay fast | Hard to measure | Performance Monitoring | Duration-only traces for each on-device and cloud path | [Firebase logic page](https://usemarrow.web.app/firebase-logic) |
-| Patients are often offline in clinics | Online-only tools | Hosting + service worker | The full review works offline | Offline banner on the review page |
+| Bills hold sensitive health and identity data | Chatbots and advocacy services need the full bill uploaded | AI Logic `ONLY_ON_DEVICE` (Gemini Nano) | Reads the raw bill on the device. Cloud fallback for raw bills is blocked in code. | [Privacy router on every review](https://usemarrow.web.app/) |
+| Billing codes are hard to understand | Patients decode CMS guides alone; chatbots can invent amounts | AI Logic `PREFER_ON_DEVICE` | Plain-English explanation of each flagged charge on Gemini Nano first; cloud Gemini only with consent and de-identified data. Amounts come from the rules engine. | [Explanations next to each flagged charge](https://usemarrow.web.app/) |
+| Writing an appeal is hard | Templates or paid advocates | AI Logic `ONLY_IN_CLOUD` | Suggests letter wording from de-identified findings; the patient edits before downloading | ["Suggest wording online"](https://usemarrow.web.app/) |
+| A public AI endpoint can be abused | A backend proxy holding an API key | App Check (reCAPTCHA Enterprise, limited-use tokens) | No server to run; only the real app can call the model | [App Check status below](https://usemarrow.web.app/firebase-logic#service-app-check) |
+| Model or threshold changes need a redeploy | Ship a new build | Remote Config | Switch the model, price threshold, cloud kill switch and notice live | [Remote Config values below](https://usemarrow.web.app/firebase-logic#service-remote-config) |
+| Tracking a dispute needs an account | Sign-ups or spreadsheets | Anonymous Auth + Firestore owner-only rules | A de-identified checklist from "Reviewing" to "Resolved", with no sign-up | [Checklist count below](https://usemarrow.web.app/firebase-logic#service-auth) |
+| Reference data goes stale | Static PDFs and lists | Firestore public catalog | Dated, sourced releases of rates and filing links, read-only by rules | [Dataset release below](https://usemarrow.web.app/firebase-logic#service-firestore) |
+| On-device AI must stay fast | Hard to measure | Performance Monitoring | Duration-only traces for each on-device and cloud path | [Timings below](https://usemarrow.web.app/firebase-logic#service-performance) |
+| Patients are often offline in clinics | Online-only tools | Hosting + service worker | The full review works offline | [Offline banner on the review page](https://usemarrow.web.app/) |
 
 The full methodology is in [docs/methodology.md](docs/methodology.md).
 

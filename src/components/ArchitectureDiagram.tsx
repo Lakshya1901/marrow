@@ -9,7 +9,7 @@ export interface DiagramSpec {
   height: number;
 }
 
-/** A diagram rendered from docs/diagrams/<name>.mmd by `npm run diagrams`, with light and dark variants. */
+/** A diagram rendered from docs/diagrams/<name>.mmd by `npm run diagrams`, shown in its light variant. */
 export function ArchitectureDiagram({ name, title, alt, caption, width, height }: DiagramSpec) {
   const light = `/diagrams/${name}-light.svg`;
   return <figure className="space-y-2">
@@ -17,7 +17,7 @@ export function ArchitectureDiagram({ name, title, alt, caption, width, height }
     <div className="overflow-x-auto border border-rule bg-paper p-2" tabIndex={0} role="region" aria-label={`${title}, scroll sideways on small screens`}>
       <a href={light} target="_blank" rel="noreferrer" className="block w-fit">
         <picture>
-          <source srcSet={`/diagrams/${name}-dark.svg`} media="(prefers-color-scheme: dark)" />
+          {/* The site is light-only; the dark variants are for GitHub's dark theme. */}
           <img src={light} alt={alt} width={width} height={height} className="h-auto w-[44rem] max-w-none sm:w-full sm:max-w-[var(--diagram-width)]" style={{ "--diagram-width": `${width}px` } as CSSProperties} loading="lazy" />
         </picture>
       </a>

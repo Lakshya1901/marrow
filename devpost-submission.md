@@ -79,8 +79,8 @@ firebase-ai-logic, gemini-nano, gemini, firebase-hosting, firebase-app-check, fi
 
 1. Open https://usemarrow.web.app and choose "Try an example". Review the fictional bill and its savings estimate of up to $3,982.
 2. Look at the privacy router panel. It shows where each step ran: on device, cloud or rules engine.
-3. Open "Explain with Firebase AI". With Gemini Nano ready, choose "Explain on this device". Without it, preview the payload, allow online fallback and run it. Check the badge on the result.
-4. Under "Take the next step", choose an appeal, edit it, and download the packet.
+3. In step 2, Understand, choose "Explain on this device (Gemini Nano)" if Nano is ready. Without it, preview the payload, allow online fallback and run it. Check the badge on the result.
+4. In step 3, Act, choose "Appeal an insurance decision", edit it, and download the packet.
 5. Open "Sample bills" and upload any of the nine fictional bills. Each shows its expected result.
 6. Open "Firebase logic". Read the master table, then use the Route lab to run a fixed payload through each mode. Turn on "Simulate no Nano" to see the cloud path.
 7. Optional: turn Wi-Fi off and review an example. It still works.
@@ -91,13 +91,13 @@ firebase-ai-logic, gemini-nano, gemini, firebase-hosting, firebase-app-check, fi
 
 0:15 to 0:45, example review. "Try an example". Show the $3,982 estimate and the flagged charges.
 
-0:45 to 1:20, privacy router and on-device explanation. Show the panel, then "Explain on this device" with the on-device badge.
+0:45 to 1:20, privacy router and on-device explanation. Show the panel, then "Explain on this device (Gemini Nano)" with the on-device badge.
 
 1:20 to 1:50, cloud fallback. In a second browser without Nano, or the Route lab with "Simulate no Nano", preview the payload, allow it and show the cloud badge. Note that the rules engine gave the same amounts.
 
 1:50 to 2:05, offline. Turn on airplane mode and run the review again.
 
-2:05 to 2:20, appeal packet. "Take the next step", edit and download.
+2:05 to 2:20, appeal packet. Step 3, Act: choose the appeal, edit and download.
 
 2:20 to 2:40, Firebase logic page. Master table, App Check status, Remote Config values.
 

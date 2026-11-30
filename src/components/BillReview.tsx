@@ -16,6 +16,7 @@ import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineIt
 import { InsuranceComparison } from "./InsuranceComparison";
 import { InferenceRouteBadge } from "./InferenceRouteBadge";
 import { measure } from "@/lib/firebase/perf";
+import { useOnline } from "@/lib/use-online";
 import { ruleIds, saveReview, updateSavedReview, type SavedReview } from "@/lib/firebase/vault";
 import { SaveReviewChecklist } from "./ReviewVault";
 import { SessionTimings } from "./SessionTimings";
@@ -120,7 +121,9 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const ai = firebase?.ai ?? null;
-  const cloudHelp = firebase?.cloudHelpEnabled === true;
+  const online = useOnline();
+  // Online AI needs App Check, the Remote Config switch and a connection.
+  const cloudHelp = firebase?.cloudHelpEnabled === true && online;
   const [consentChoice, setConsentChoice] = useState<boolean | null>(null);
   const [streamed, setStreamed] = useState("");
   const autoRanFor = useRef<AuditReport | null>(null);
@@ -457,6 +460,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <StepSection id="step-understand" title="Understand" intro="Plain-English notes on each flagged charge, and what to ask about it.">
         {report.flags.length > 0 && <div className="mt-5 max-w-2xl space-y-3 text-sm">
+          {!online && <p role="status" className="border-l-2 border-brand bg-sheet px-3 py-2">You’re offline, so cloud AI is paused. Gemini Nano and the billing rules still work on this device.</p>}
           {cloudHelp && <label className="flex items-start gap-2">
             <input type="checkbox" checked={allowCloud} onChange={(event) => setConsentChoice(event.target.checked)} className="mt-1 accent-action" />
             <span>

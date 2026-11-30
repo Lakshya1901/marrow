@@ -25,3 +25,10 @@ describe("judgingMap", () => {
     expect(judgingMap.map((row) => row.criterion)).toEqual(["Technological Implementation", "Design", "Potential Impact", "Quality of the Idea"]);
   });
 });
+
+describe("README", () => {
+  it("shows the same master table as the Firebase logic page", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("README.md", "utf8")).toContain(methodologyMarkdownTable());
+  });
+});

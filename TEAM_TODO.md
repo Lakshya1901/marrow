@@ -22,7 +22,7 @@ Things only the team can do. Check each off before submitting.
 - [ ] Open https://usemarrow.web.app/firebase-logic in a fresh browser.
 - [ ] App Check shows that a token was acquired.
 - [ ] `cloud_help_enabled` is on. Most judges will not have Gemini Nano, so cloud fallback must work.
-- [ ] In a browser without Nano, run "Explain with Firebase AI" with fallback allowed. Confirm the cloud badge.
+- [ ] In a browser without Nano, open the example and use "Explain with hybrid AI" with "Allow cloud fallback" ticked. Confirm the cloud badge.
 - [ ] In the Route lab, run all three modes, with and without "Simulate no Nano".
 - [ ] Dataset release and verified portals load from Firestore.
 - [ ] Turn Wi-Fi off after loading. Confirm the review still works.
