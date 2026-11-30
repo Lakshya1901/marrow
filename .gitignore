@@ -20,3 +20,6 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+# Local planning notes
+/BUILD_HYBRID_AI_SUBMISSION_PLAN.local.md

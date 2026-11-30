@@ -11,7 +11,7 @@ const US_STATE_CODES = new Set([
 const AU_STATE_CODES = new Set(["NSW", "VIC", "QLD", "WA", "SA", "TAS", "ACT", "NT"]);
 const CA_PROVINCE_CODES = new Set(["ON", "QC", "BC", "AB", "MB", "SK", "NS", "NB", "NL", "PE", "YT", "NT", "NU"]);
 
-export interface CountryDetectionResult {
+interface CountryDetectionResult {
   countryCode: string | null;
   resolution: CountryResolutionMode;
   evidence: string;

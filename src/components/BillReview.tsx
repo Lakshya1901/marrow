@@ -208,7 +208,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="potential-savings">
           <figcaption>
             <p className="text-sm font-semibold">{showDuplicateOnly ? "Potential savings" : "Patient charges worth reviewing"}</p>
-            <p id="potential-savings" className="marrow-heading mt-1 text-5xl tabular-nums sm:text-6xl">{money(savings, claim.currency)}</p>
+            <p id="potential-savings" className="marrow-amount mt-1 text-5xl sm:text-6xl">{money(savings, claim.currency)}</p>
             <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
               {showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."

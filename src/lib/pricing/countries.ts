@@ -7,7 +7,7 @@ interface RawIsoCountry {
   aliases: string[];
 }
 
-export interface CountryPricingMetadata {
+interface CountryPricingMetadata {
   pricingScopeLabel: string;
   status: PricingStatus;
   currency?: string;
@@ -73,7 +73,7 @@ const DEFAULT_COUNTRY_PRICING: Record<string, CountryPricingMetadata> = {
   },
 };
 
-export function normalizeCountrySearchText(value: string): string {
+function normalizeCountrySearchText(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

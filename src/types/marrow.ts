@@ -8,16 +8,16 @@ export type CountryResolutionMode =
 
 export type CareSetting = "facility" | "non_facility" | "laboratory" | "unknown";
 
-export type ClaimFormat = "sample" | "json" | "txt" | "pdf" | "image" | "edi_835" | "edi_837";
+type ClaimFormat = "sample" | "json" | "txt" | "pdf" | "image" | "edi_835" | "edi_837";
 
-export type RuleId =
+type RuleId =
   | "RULE_1_DUPLICATE_CHARGE"
   | "RULE_2_BENCHMARK_SPIKE"
   | "RULE_3_NCCI_UNBUNDLING"
   | "RULE_4_ER_ACUITY_MISMATCH"
   | "RULE_5_WRONGFUL_DENIAL";
 
-export type SeverityLevel = "critical" | "high" | "medium" | "low" | "info";
+type SeverityLevel = "critical" | "high" | "medium" | "low" | "info";
 
 export type InferenceRouteSource = "on_device" | "in_cloud" | "deterministic" | "unknown";
 
@@ -345,7 +345,7 @@ export interface PolicyClause {
   challengedCarcCodes: string[];
 }
 
-export interface AiTriageItem {
+interface AiTriageItem {
   lineId: string;
   cptCode: string;
   plainEnglishExplanation: string;

@@ -5,7 +5,7 @@ import wrongfulMriDenial from "./wrongful-mri-denial.json";
 import { parseJsonToClaimDocument } from "@/lib/parsers/text-json";
 import type { ClaimDocument, ClaimLineItem } from "@/types/marrow";
 
-export interface SampleCaseMeta {
+interface SampleCaseMeta {
   key: "er_upcoding" | "unbundled_bloodwork" | "duplicate_mri" | "wrongful_mri_denial";
   label: string;
   shortTag: string;

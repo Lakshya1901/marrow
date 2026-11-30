@@ -70,10 +70,10 @@ Use the [Firebase setup guide](FIREBASE_SETUP.md) to register the web app, test 
 | B · Explain findings | `PREFER_ON_DEVICE` | Validated billing codes, amounts and rule findings |
 | C · Suggest letter wording | `ONLY_IN_CLOUD` | The same summary plus applied coverage terms if supplied |
 
-1. Open **Try an example** for the combined statement, or choose a single-rule example under **More examples**. The file picker accepts `.edi` and `.x12` for local EDI review.
+1. Choose **Try an example** for the combined statement or upload the **Download sample bill (PDF)** file for the duplicate MRI example. The file picker accepts `.edi` and `.x12` for local EDI review.
 2. On supported Chrome hardware, expand **How we checked**. If Nano is downloadable, choose **Prepare private device reader (Gemini Nano)**. Read the SDK-reported processing badge after a successful explanation. Check again on a browser without the device model to observe the cloud fallback.
 3. With the model ready, upload a synthetic JPG, PNG, or scanned PDF to exercise Feature A. If Chrome’s model is unavailable or finds no charges, Marrow scans the image in your browser using English OCR. It scans up to three image pages per PDF and can read selectable text from mixed PDFs. The raw file stays local.
-4. Under **How we protect your details**, compare masked fields with their redaction tokens and inspect the exact serialized Feature B payload. Under **Take the next step → Other options**, request wording to exercise Feature C. Applied coverage terms have their own payload preview.
+4. Under **How we protect your details**, compare masked fields with their redaction tokens and inspect the exact serialized Feature B payload. Under **Take the next step**, choose **Suggest wording online** below the message to exercise Feature C. Applied coverage terms have their own payload preview.
 5. In the Firebase console, enable AI Logic and App Check for the web app. Register the deployed domain with the reCAPTCHA Enterprise site key. For localhost, keep the reCAPTCHA site key configured and set and register an App Check debug token as documented in `.env.example`. Confirm App Check under **How we checked**.
 6. In Firebase Remote Config, publish the numeric parameter `cms_overcharge_multiplier` above 1. Marrow uses the published value when fetched and a local threshold otherwise. Disable network access to exercise the local audit, dated price snapshots and letter download. On-device extraction also requires the model to have been prepared.
 

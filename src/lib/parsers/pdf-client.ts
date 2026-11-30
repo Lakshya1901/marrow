@@ -1,6 +1,6 @@
 "use client";
 
-export interface LocalPdfExtractionResult {
+interface LocalPdfExtractionResult {
   extractedText: string;
   pageImagesBase64: Array<{ pageNumber: number; mimeType: "image/png"; dataBase64: string }>;
   pageCount: number;

@@ -26,7 +26,7 @@ let cachedStatus: FirebaseClientStatus | null = null;
 let appCheckBootstrapped = false;
 let initialization: Promise<FirebaseClientStatus> | undefined;
 
-export function getFirebaseConfigStatus(): {
+function getFirebaseConfigStatus(): {
   configured: boolean;
   missingKeys: string[];
   config: Record<string, string>;

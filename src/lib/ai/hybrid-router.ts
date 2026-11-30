@@ -175,7 +175,7 @@ export async function prepareOnDeviceGeminiNano(
   }
 }
 
-export interface FeatureAExtractionOutput {
+interface FeatureAExtractionOutput {
   ok: boolean;
   claim?: ClaimDocument;
   redactionDiff?: RedactionDiff;

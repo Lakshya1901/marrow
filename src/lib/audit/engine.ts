@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format-money";
 import carcRarcData from "@/data/carc-rarc.json";
 import ncciPairsData from "@/data/ncci-pairs.json";
 import samplePoliciesData from "@/data/sample-policies.json";
@@ -77,31 +78,6 @@ export function duplicateChargeKey(line: ClaimLineItem): string | null {
   const description = line.description.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   if (!description || /^(?:billed service|service|unknown)$/.test(description)) return null;
   return JSON.stringify([date, "description", description]);
-}
-
-function formatMoney(minor: number, currency: string): string {
-  const symbol =
-    currency === "USD"
-      ? "$"
-      : currency === "AUD"
-        ? "A$"
-        : currency === "CAD"
-          ? "CA$"
-          : currency === "EUR"
-            ? "€"
-            : currency === "GBP"
-              ? "£"
-              : currency === "NZD"
-                ? "NZ$"
-                : currency === "SGD"
-                  ? "S$"
-                  : currency === "INR"
-                    ? "₹"
-                    : `${currency} `;
-  return `${symbol}${(minor / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 function findBestRateForLine(
@@ -213,7 +189,7 @@ function findBestRateForLine(
   };
 }
 
-export interface AuditEngineOptions {
+interface AuditEngineOptions {
   schedules?: PricingScheduleSnapshot[];
   multiplierThreshold?: number;
   nowIso?: string;

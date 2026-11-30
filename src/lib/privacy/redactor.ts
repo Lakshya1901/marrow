@@ -78,7 +78,7 @@ function buildServiceDayLookup(dates: string[]): Map<string, string> {
   return map;
 }
 
-export function scrubTextPii(
+function scrubTextPii(
   inputText: string,
   knownValues: Array<{ category: RedactionDiffEntry["category"]; fieldPath: string; value?: string; token: string }> = [],
 ): { redactedText: string; entries: RedactionDiffEntry[] } {
@@ -229,7 +229,7 @@ export function redactClaimDocument(claim: ClaimDocument): RedactionDiff {
   };
 }
 
-export function hasUnredactedIdentifier(text: string): boolean {
+function hasUnredactedIdentifier(text: string): boolean {
   const ssnCheck = /\b\d{3}[-\s]?\d{2}[-\s]?\d{4}\b/;
   const emailCheck = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
   const phoneCheck = /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/;

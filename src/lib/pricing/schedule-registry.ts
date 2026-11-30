@@ -26,7 +26,7 @@ export function getAllAvailableSchedules(): PricingScheduleSnapshot[] {
   return Array.from(scheduleCache.values());
 }
 
-export function validateScheduleSnapshot(candidate: unknown): candidate is PricingScheduleSnapshot {
+function validateScheduleSnapshot(candidate: unknown): candidate is PricingScheduleSnapshot {
   if (!candidate || typeof candidate !== "object") return false;
   const s = candidate as Partial<PricingScheduleSnapshot>;
   if (
@@ -51,7 +51,7 @@ export function validateScheduleSnapshot(candidate: unknown): candidate is Prici
   );
 }
 
-export function upsertVerifiedSchedules(snapshots: PricingScheduleSnapshot[]): PricingScheduleSnapshot[] {
+function upsertVerifiedSchedules(snapshots: PricingScheduleSnapshot[]): PricingScheduleSnapshot[] {
   const accepted: PricingScheduleSnapshot[] = [];
   for (const snap of snapshots) {
     if (!validateScheduleSnapshot(snap)) continue;
@@ -61,7 +61,7 @@ export function upsertVerifiedSchedules(snapshots: PricingScheduleSnapshot[]): P
   return accepted;
 }
 
-export interface ScheduleRefreshResponse {
+interface ScheduleRefreshResponse {
   countryCode: string;
   sourceStatus: "live_verified_snapshot" | "bundled_fallback" | "unavailable";
   message: string;

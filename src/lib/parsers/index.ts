@@ -2,7 +2,7 @@ import type { ClaimDocument } from "@/types/marrow";
 import { parseJsonToClaimDocument, parseTextBillToClaimDocument } from "./text-json";
 import { parseX12ToClaimDocument, serializeClaimDocumentToX12 } from "./x12";
 
-export function detectIsEdiX12(content: string, filename?: string): boolean {
+function detectIsEdiX12(content: string, filename?: string): boolean {
   if (filename && /\.(edi|x12)$/i.test(filename)) return true;
   return content.trimStart().startsWith("ISA");
 }

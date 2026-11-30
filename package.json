@@ -19,9 +19,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
     "@tesseract.js-data/eng": "^1.0.0",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "fflate": "^0.8.2",
     "firebase": "^13.4.0",
     "jspdf": "^3.0.1",
     "lucide-react": "^0.511.0",
@@ -29,7 +26,6 @@
     "pdfjs-dist": "^5.2.133",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwind-merge": "^3.3.0",
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0",
     "zod": "^3.25.0"

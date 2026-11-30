@@ -1,32 +1,8 @@
+import { formatMoney } from "@/lib/format-money";
 import type { ClaimDocument, AuditReport } from "@/types/marrow";
 
 export const PERSISTENT_DISCLAIMER =
   "For informational billing analysis only; not legal or medical advice.";
-
-function fmtMoney(minor: number, currency: string): string {
-  const symbol =
-    currency === "USD"
-      ? "$"
-      : currency === "AUD"
-        ? "A$"
-        : currency === "CAD"
-          ? "CA$"
-          : currency === "EUR"
-            ? "€"
-            : currency === "GBP"
-              ? "£"
-              : currency === "NZD"
-                ? "NZ$"
-                : currency === "SGD"
-                  ? "S$"
-                  : currency === "INR"
-                    ? "₹"
-                    : `${currency} `;
-  return `${symbol}${(minor / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 function buildEvidenceSection(report: AuditReport, doc: ClaimDocument): string {
   const lines: string[] = [];
@@ -34,10 +10,10 @@ function buildEvidenceSection(report: AuditReport, doc: ClaimDocument): string {
   if (doc.extractionIncomplete?.isIncomplete) lines.push("- This review covers the charges Marrow could read. Some of the bill is missing from the review.");
   lines.push(`- **Claim Reference:** \`${doc.id}\``);
   lines.push(`- **Country of Care:** ${report.countryCode ?? "Unselected"} (${report.countryResolution})`);
-  lines.push(`- **Total Billed:** ${fmtMoney(report.totalBilledMinor, report.currency)} (${report.currency})`);
+  lines.push(`- **Total Billed:** ${formatMoney(report.totalBilledMinor, report.currency)} (${report.currency})`);
   if (report.benchmarkedLineCount > 0) {
     lines.push(
-      `- **Applicable Benchmark Total:** ${fmtMoney(report.applicableBenchmarkTotalMinor, report.currency)} (${report.benchmarkedLineCount} benchmarked line(s); ${report.unbenchmarkedLineCount} unbenchmarked)`,
+      `- **Applicable Benchmark Total:** ${formatMoney(report.applicableBenchmarkTotalMinor, report.currency)} (${report.benchmarkedLineCount} benchmarked line(s); ${report.unbenchmarkedLineCount} unbenchmarked)`,
     );
   } else {
     lines.push(
@@ -45,7 +21,7 @@ function buildEvidenceSection(report: AuditReport, doc: ClaimDocument): string {
     );
   }
   lines.push(
-    `- **Potential Discrepancy Amount (Deduplicated):** ${fmtMoney(report.potentialDiscrepancyMinor, report.currency)}`,
+    `- **Potential Discrepancy Amount (Deduplicated):** ${formatMoney(report.potentialDiscrepancyMinor, report.currency)}`,
   );
   lines.push(`- **Deterministic Forensic Risk Score:** ${report.riskScore}/100`);
   lines.push("");
@@ -80,7 +56,7 @@ function buildEvidenceSection(report: AuditReport, doc: ClaimDocument): string {
         ? ` [${flag.benchmarkCitation.countryCode} · ${flag.benchmarkCitation.scheduleId} · ${flag.benchmarkCitation.releaseId}]`
         : "";
       lines.push(
-        `- **${flag.title}** (${flag.severity.toUpperCase()} · ${fmtMoney(flag.deduplicatedDiscrepancyMinor, flag.currency)}${benchRef}): ${flag.forensicSummary}${codes ? ` (${codes})` : ""}`,
+        `- **${flag.title}** (${flag.severity.toUpperCase()} · ${formatMoney(flag.deduplicatedDiscrepancyMinor, flag.currency)}${benchRef}): ${flag.forensicSummary}${codes ? ` (${codes})` : ""}`,
       );
     }
   }
@@ -116,7 +92,7 @@ export function buildPacketMarkdown(
       `**Patient / Member Reference:** [REDACTED — Attach member ID on submission]`,
       ``,
       `## Request for Reconsideration & Claim Re-Adjudication`,
-      `I am writing to formally request an internal level-1 appeal and claim re-adjudication for services rendered on ${dateRange} at ${facilityLabel}. An objective review of the itemized charges, diagnostic coding, and remittance adjustments identifies ${report.flags.length} documented billing or coverage discrepancy finding(s) totaling **${fmtMoney(report.potentialDiscrepancyMinor, report.currency)}**.`,
+      `I am writing to formally request an internal level-1 appeal and claim re-adjudication for services rendered on ${dateRange} at ${facilityLabel}. An objective review of the itemized charges, diagnostic coding, and remittance adjustments identifies ${report.flags.length} documented billing or coverage discrepancy finding(s) totaling **${formatMoney(report.potentialDiscrepancyMinor, report.currency)}**.`,
       ``,
       aiNarrative ? `## Policy & Clinical Context\n${aiNarrative}\n` : "",
       evidence,
@@ -190,7 +166,7 @@ export function buildPacketMarkdown(
     `**Facility:** ${facilityLabel} | **Service Dates:** ${dateRange}`,
     ``,
     `## Statement of Billing & Claim-Handling Discrepancy`,
-    `This consumer complaint packet summarizes objective billing, coding, and claim-adjudication discrepancies identified on Claim \`${doc.id}\` (${dateRange}). The deterministic review flags ${report.flags.length} item(s) totaling **${fmtMoney(report.potentialDiscrepancyMinor, report.currency)}** against published CMS benchmarks, NCCI bundling edits, and X12 CARC standards.`,
+    `This consumer complaint packet summarizes objective billing, coding, and claim-adjudication discrepancies identified on Claim \`${doc.id}\` (${dateRange}). The deterministic review flags ${report.flags.length} item(s) totaling **${formatMoney(report.potentialDiscrepancyMinor, report.currency)}** against published CMS benchmarks, NCCI bundling edits, and X12 CARC standards.`,
     ``,
     aiNarrative ? `## Regulatory Summary\n${aiNarrative}\n` : "",
     evidence,

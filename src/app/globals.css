@@ -30,6 +30,14 @@ body {
   letter-spacing: -0.033em;
 }
 
+.marrow-amount {
+  font-family: "Times New Roman", Times, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  margin-left: -0.04em;
+}
+
 ::selection {
   background: #e3d4ba;
   color: var(--color-ink);
