@@ -13,7 +13,7 @@ import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineIt
 import { InsuranceComparison } from "./InsuranceComparison";
 import { InferenceRouteBadge } from "./InferenceRouteBadge";
 import { measure } from "@/lib/firebase/perf";
-import { ruleIds } from "@/lib/firebase/vault";
+import { ruleIds, saveReview, updateSavedReview, type SavedReview } from "@/lib/firebase/vault";
 import { SaveReviewChecklist } from "./ReviewVault";
 import { SessionTimings } from "./SessionTimings";
 import { PacketExporter } from "./PacketExporter";
@@ -26,6 +26,14 @@ const flagText: Record<AuditFlag["ruleId"], { title: string; question: string }>
   RULE_4_ER_ACUITY_MISMATCH: { title: "The emergency room charge needs a closer look", question: "What services or decisions led to this level of emergency room charge?" },
   RULE_5_WRONGFUL_DENIAL: { title: "An insurer declined a charge", question: "Why was this service denied, and what information would you need to review it again?" },
 };
+export const nanoStateLabels: Record<NanoAvailabilityState, string> = {
+  available: "Ready",
+  downloadable: "Available after a one-time download",
+  downloading: "Downloading",
+  unavailable: "Not available in this browser",
+  checking: "Checking…",
+};
+
 const priority: AuditFlag["ruleId"][] = [
   "RULE_1_DUPLICATE_CHARGE", "RULE_3_NCCI_UNBUNDLING", "RULE_5_WRONGFUL_DENIAL", "RULE_2_BENCHMARK_SPIKE", "RULE_4_ER_ACUITY_MISMATCH",
 ];
@@ -95,15 +103,13 @@ function ChargeBreakdown({ lines, currency }: { lines: ClaimLineItem[]; currency
   );
 }
 
-export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, scheduleNote, onScheduleRefresh, onPolicyChange, uploadedStatement }: {
+export function BillReview({ claim, report, firebase, source, headingRef, nano, prepareReader, onPolicyChange, uploadedStatement }: {
   claim: ClaimDocument;
   uploadedStatement?: InsuranceStatement;
   report: AuditReport;
   firebase: FirebaseClientStatus | null;
   nano: { state: NanoAvailabilityState; percent: number; busy: boolean };
   prepareReader: () => void;
-  scheduleNote: string;
-  onScheduleRefresh: () => void;
   onPolicyChange: (ids: string[], excerpt: string | undefined) => void;
   source: InferenceRouteSource | null;
   headingRef: Ref<HTMLHeadingElement>;
@@ -133,6 +139,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const safeSummary = validatePreCloudRouteBPayload(diff.redactedSummary).valid && validateSerializedOutboundPayload(onlineSummary).valid;
   const safeDraft = safeSummary && validateSerializedOutboundPayload(draftingSummary).valid;
   const [copied, setCopied] = useState("");
+  const [savedChecklistId, setSavedChecklistId] = useState<string | null>(null);
   const ranked = [...report.flags].sort((a, b) =>
     Number(b.evidenceStatus === "confirmed_evidence") - Number(a.evidenceStatus === "confirmed_evidence") ||
     priority.indexOf(a.ruleId) - priority.indexOf(b.ruleId),
@@ -212,6 +219,31 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     ? `The hospital statement asks for ${money(patientShare, claim.currency)}. My insurer’s explanation of benefits says I owe ${money(statement.patientShareMinor, claim.currency)} for the same charges. Please reconcile the ${money(statementGap, claim.currency)} difference and confirm my balance in writing.`
     : "";
   const opening = [comparisonText, duplicate ? summary : null, question].filter(Boolean).join("\n\n");
+
+  const checklist: Omit<SavedReview, "updatedAtMs"> = {
+    title: "Medical bill checklist",
+    currency: /^[A-Z]{3}$/.test(claim.currency) ? claim.currency : "XXX",
+    potentialSavingsMinor: savings != null && savings <= 100_000_000 ? savings : null,
+    countryCode: claim.countryCode,
+    ruleIds: ruleIds.filter((id) => report.flags.some((flag) => flag.ruleId === id)),
+    lineCount: Math.max(1, claim.lineItems.length),
+    resolutionStatus: "reviewing",
+  };
+
+  async function saveChecklist() {
+    if (savedChecklistId) return savedChecklistId;
+    if (!firebase?.app) throw new Error("Firebase is unavailable.");
+    const id = await saveReview(firebase.app, { ...checklist, updatedAtMs: Date.now() });
+    setSavedChecklistId(id);
+    return id;
+  }
+
+  /** Records the portal submission on the saved checklist, saving one first if needed. */
+  async function markSubmitted() {
+    if (!firebase?.app) throw new Error("Firebase is unavailable.");
+    const id = await saveChecklist();
+    await updateSavedReview(firebase.app, id, "appeal_sent");
+  }
 
   async function explain() {
     setExplaining(true);
@@ -381,16 +413,8 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
         <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
-        <SaveReviewChecklist app={firebase?.app ?? null} checklist={{
-          title: "Medical bill checklist",
-          currency: /^[A-Z]{3}$/.test(claim.currency) ? claim.currency : "XXX",
-          potentialSavingsMinor: savings != null && savings <= 100_000_000 ? savings : null,
-          countryCode: claim.countryCode,
-          ruleIds: ruleIds.filter((id) => report.flags.some((flag) => flag.ruleId === id)),
-          lineCount: claim.lineItems.length,
-          resolutionStatus: "reviewing",
-        }} />
-        <PacketExporter key={claim.id} cloudModelName={firebase?.cloudModelName} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
+        <SaveReviewChecklist app={firebase?.app ?? null} checklist={checklist} savedId={savedChecklistId} onSave={saveChecklist} />
+        <PacketExporter key={claim.id} onMarkSubmitted={firebase?.app ? markSubmitted : undefined} cloudModelName={firebase?.cloudModelName} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
         {claim.countryCode === "US" && <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Get help with a hospital bill</summary>
           <p className="mb-2 text-muted">Ask for an itemized bill, compare it with your insurer’s statement and request a written explanation for charges you dispute. If the bill is unaffordable, ask the hospital for its financial assistance policy.</p>
@@ -442,17 +466,15 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <summary className="cursor-pointer py-2 font-medium">How we checked</summary>
         <dl className="my-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt className="font-medium">Processing</dt><dd><InferenceRouteBadge source={processingSource} /></dd></div>
-          <div><dt className="font-medium">App Check</dt><dd className="text-muted">{!firebase ? "Checking…" : firebase.appCheckActive ? (firebase.appCheckMode === "localhost_debug" ? "active · localhost_debug" : "active · reCAPTCHA Enterprise") : "unconfigured"}</dd></div>
-          <div><dt className="font-medium">Price flag threshold</dt><dd className="text-muted">{report.multiplierThreshold}× · {firebase?.remoteConfigLoaded ? "Remote Config" : "Local default"}</dd></div>
-          <div><dt className="font-medium">Chrome Gemini Nano</dt><dd className="text-muted">{nano.state}{nano.busy && ` · ${nano.percent}%`}</dd></div>
+          <div><dt className="font-medium">App Check</dt><dd className="text-muted">{!firebase ? "Checking…" : firebase.appCheckActive ? (firebase.appCheckMode === "localhost_debug" ? "Active (local testing token)" : "Active (reCAPTCHA Enterprise)") : "Not set up, so online AI is off"}</dd></div>
+          <div><dt className="font-medium">Price flag threshold</dt><dd className="text-muted">Flags charges over {report.multiplierThreshold}× the published rate · {firebase?.remoteConfigLoaded ? "set in Remote Config" : "default setting"}</dd></div>
+          <div><dt className="font-medium">Gemini Nano on this device</dt><dd className="text-muted">{nanoStateLabels[nano.state]}{nano.busy && ` · ${nano.percent}%`}</dd></div>
         </dl>
         <SessionTimings />
         {(nano.state === "downloadable" || nano.state === "downloading" || nano.busy) &&
           <button type="button" disabled={nano.busy} onClick={prepareReader}
             className="min-h-11 text-sm font-medium underline underline-offset-4 disabled:no-underline">Prepare private device reader (Gemini Nano)</button>}
         {nano.busy && <p role="status" className="text-sm text-muted">Preparing private reader · {nano.percent}%</p>}
-        {claim.countryCode && <button type="button" onClick={onScheduleRefresh} className="min-h-11 text-sm font-medium text-action underline underline-offset-4">Check for an updated rate schedule</button>}
-        {scheduleNote && <p className="my-2 text-sm text-muted">{scheduleNote}</p>}
         <p className="my-2 text-sm leading-relaxed text-muted">
           {report.benchmarkedLineCount ? `We found a published rate for ${report.benchmarkedLineCount} of ${claim.lineItems.length} charges.` : "We couldn’t find a comparable published rate for these charges."}
         </p>
@@ -468,7 +490,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         </p>)}
         <details className="my-3">
           <summary className="cursor-pointer py-2 text-sm text-action">Technical details</summary>
-          <p className="py-2 text-sm text-muted">Billing review score {report.riskScore}/100</p>
+          <p className="py-2 text-sm text-muted">Review score {report.riskScore} out of 100 (higher means more to check)</p>
           <ul className="space-y-2 text-sm text-muted">{report.flags.map((flag) => <li key={flag.id}>
             {claim.lineItems.filter((line) => flag.affectedLineIds.includes(line.id)).map((line) => `Line ${line.lineNumber}`).join(", ")} — {flag.forensicSummary}
           </li>)}</ul>

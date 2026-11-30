@@ -20,7 +20,7 @@ import { parsePdfBillSections, type PdfBillSection } from "@/lib/parsers/pdf-tab
 import { parseStatementText } from "@/lib/parsers/statement";
 import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
 import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
-import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
+import { getBundledSchedulesForCountry } from "@/lib/pricing/schedule-registry";
 import type { ClaimDocument, InferenceRouteSource, PricingScheduleSnapshot } from "@/types/marrow";
 import { SavedBillCheckIns } from "./ReviewVault";
 import { BillReview } from "./BillReview";
@@ -35,7 +35,6 @@ type PendingReading = {
 export function ForensicDashboard() {
   const [firebase, setFirebase] = useState<FirebaseClientStatus | null>(null);
   const [nano, setNano] = useState<{ state: NanoAvailabilityState; percent: number; busy: boolean }>({ state: "checking", percent: 0, busy: false });
-  const [scheduleNote, setScheduleNote] = useState("");
   const [billSections, setBillSections] = useState<PdfBillSection[]>([]);
   const [claim, setClaim] = useState<ClaimDocument | null>(null);
   const [schedules, setSchedules] = useState<PricingScheduleSnapshot[]>([]);
@@ -51,33 +50,16 @@ export function ForensicDashboard() {
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const request = useRef(0);
 
-  const scheduleRequest = useRef<AbortController | null>(null);
   const scanRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     let current = true;
     void initializeMarrowFirebase().then((value) => { if (current) setFirebase(value); });
     void measure("marrow_nano_availability", () => checkOnDeviceNanoAvailability()).then((state) => { if (current) setNano({ state, percent: 0, busy: false }); });
-    return () => { current = false; scheduleRequest.current?.abort(); scanRequest.current?.abort(); };
+    return () => { current = false; scanRequest.current?.abort(); };
   }, []);
 
   const country = claim?.countryCode ?? null;
   const claimId = claim?.id;
-  async function refreshRates() {
-    if (!country || !claimId) return;
-    scheduleRequest.current?.abort();
-    const controller = new AbortController();
-    scheduleRequest.current = controller;
-    setScheduleNote("Checking for published rates…");
-    try {
-      const result = await refreshSchedulesForCountryOnline(country, controller.signal);
-      if (controller.signal.aborted) return;
-      setSchedules(result.schedules);
-      setScheduleNote(result.message);
-    } catch {
-      if (!controller.signal.aborted) setScheduleNote("Using the rates bundled with Marrow.");
-    }
-  }
-
   useEffect(() => {
     if (claimId) reviewHeading.current?.focus();
   }, [claimId]);
@@ -128,10 +110,9 @@ export function ForensicDashboard() {
 
   function begin() {
     request.current += 1;
-    scheduleRequest.current?.abort();
+   
     scanRequest.current?.abort();
     setScanText("");
-    setScheduleNote("");
     setNano((reader) => ({ ...reader, busy: false }));
     setClaim(null);
     setBillSections([]);
@@ -419,9 +400,8 @@ export function ForensicDashboard() {
             <select className="marrow-select" value={reviewClaim.id} onChange={(event) => {
               const selected = billSections.find((section) => section.claim.id === event.target.value);
               if (selected) {
-                scheduleRequest.current?.abort();
-                setScheduleNote("");
-                openClaim(selected.claim);
+               
+                            openClaim(selected.claim);
               }
             }}>
               {billSections.map(({ claim }) => <option key={claim.id} value={claim.id}>{claim.title}</option>)}
@@ -430,7 +410,7 @@ export function ForensicDashboard() {
           <BillReview key={reviewClaim.id}
             uploadedStatement={billSections.find((section) => section.claim.id === reviewClaim.id)?.statement}
             claim={reviewClaim} report={report} firebase={firebase} source={source} headingRef={reviewHeading}
-            nano={nano} prepareReader={() => void enableReading()} scheduleNote={scheduleNote} onScheduleRefresh={() => void refreshRates()}
+            nano={nano} prepareReader={() => void enableReading()}
             onPolicyChange={(policyClauseIds, customPolicyClauseText) =>
               setClaim((current) => current ? { ...current, policyClauseIds, customPolicyClauseText } : current)} />
           <section className="mt-8 border-t border-rule pt-4" aria-label="Care location">
@@ -442,9 +422,8 @@ export function ForensicDashboard() {
             {showCountry && <CountryPicker selectedCountryCode={country} onClose={closeCountryPicker} onSelectCountry={(code) => {
                 if (code !== country) {
                   request.current += 1;
-                  scheduleRequest.current?.abort();
-                  setScheduleNote("");
-                  setNano((reader) => ({ ...reader, busy: false }));
+                 
+                                setNano((reader) => ({ ...reader, busy: false }));
                 }
                 setSchedules(getBundledSchedulesForCountry(code));
                 setClaim({ ...reviewClaim, countryCode: code, countryResolution: "manual", countryEvidence: "Chosen by user", requiresSchemeDetail: undefined });

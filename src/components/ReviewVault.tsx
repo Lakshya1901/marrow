@@ -3,18 +3,25 @@
 import { useEffect, useState } from "react";
 import type { FirebaseApp } from "firebase/app";
 import { formatBillAmount } from "@/lib/bill-totals";
-import { deleteSavedReview, listSavedReviews, resolutionLabels, saveReview, updateSavedReview, watchVaultSession, type SavedReview } from "@/lib/firebase/vault";
+import { deleteSavedReview, listSavedReviews, resolutionLabels, updateSavedReview, watchVaultSession, type SavedReview } from "@/lib/firebase/vault";
+import { ruleLabels } from "@/lib/rule-labels";
 
-export function SaveReviewChecklist({ app, checklist }: { app: FirebaseApp | null; checklist: Omit<SavedReview, "updatedAtMs"> }) {
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+export function SaveReviewChecklist({ app, checklist, savedId, onSave }: {
+  app: FirebaseApp | null;
+  checklist: Omit<SavedReview, "updatedAtMs">;
+  savedId: string | null;
+  onSave: () => Promise<string>;
+}) {
+  const [working, setWorking] = useState<"idle" | "saving" | "error">("idle");
+  const state = savedId ? "saved" : working;
   async function save() {
     if (!app) return;
-    setState("saving");
+    setWorking("saving");
     try {
-      await saveReview(app, { ...checklist, updatedAtMs: Date.now() });
-      setState("saved");
+      await onSave();
+      setWorking("idle");
     } catch {
-      setState("error");
+      setWorking("error");
     }
   }
   return <details className="mt-6 border-t border-rule pt-4 text-sm">
@@ -25,13 +32,13 @@ export function SaveReviewChecklist({ app, checklist }: { app: FirebaseApp | nul
       <div><dt>Country and currency</dt><dd>{checklist.countryCode ?? "Unknown"} · {checklist.currency}</dd></div>
       <div><dt>Potential savings</dt><dd>{checklist.potentialSavingsMinor == null ? "Unavailable" : formatBillAmount(checklist.potentialSavingsMinor, checklist.currency)}</dd></div>
       <div><dt>Line count</dt><dd>{checklist.lineCount}</dd></div>
-      <div className="min-w-0"><dt>Rule IDs</dt><dd className="wrap-anywhere">{checklist.ruleIds.join(", ") || "None"}</dd></div>
-      <div><dt>Status and update time</dt><dd>Reviewing · time of save</dd></div>
+      <div className="min-w-0"><dt>Findings</dt><dd className="wrap-anywhere">{checklist.ruleIds.map((id) => ruleLabels[id]).join(", ") || "None"}</dd></div>
+      <div><dt>Status</dt><dd>{resolutionLabels[checklist.resolutionStatus]}</dd></div>
     </dl>
     <button type="button" className="min-h-11 cursor-pointer border border-rule px-3 font-medium disabled:opacity-60"
       disabled={!app || state === "saving" || state === "saved"} onClick={() => void save()}>Save de-identified checklist to Firebase</button>
     <p role="status" className="mt-2 text-muted">{!app ? "Firebase saving is unavailable in this session." :
-      state === "saving" ? "Saving…" : state === "saved" ? "Saved. Find it under Saved bill check-ins." :
+      state === "saving" ? "Saving…" : state === "saved" ? "Saved. Find it under Saved bill check-ins on the home page." :
       state === "error" ? "Saving is unavailable. You can still download your packet below." : ""}</p>
   </details>;
 }

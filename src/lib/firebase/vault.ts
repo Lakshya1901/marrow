@@ -51,7 +51,9 @@ export async function saveReview(app: FirebaseApp, payload: SavedReview) {
   const data = savedReviewSchema.parse(payload);
   const uid = await sessionUid(app, true);
   if (!uid) throw new Error("An anonymous session is required.");
-  await setDoc(doc(collection(getFirestore(app), "users", uid, "savedReviews")), data);
+  const ref = doc(collection(getFirestore(app), "users", uid, "savedReviews"));
+  await setDoc(ref, data);
+  return ref.id;
 }
 
 export async function listSavedReviews(app: FirebaseApp) {

@@ -5,19 +5,13 @@ import manifest from "../../../public/samples/manifest.json";
 import samplePolicies from "@/data/sample-policies.json";
 import { SiteHeader } from "@/components/SiteHeader";
 import { formatBillAmount } from "@/lib/bill-totals";
+import { ruleLabels } from "@/lib/rule-labels";
 
 export const metadata: Metadata = {
   title: "Sample bills | Marrow",
   description: "Download realistic, fictional medical bills and insurer statements to test Marrow, or open one in a click.",
 };
 
-const ruleLabels: Record<string, string> = {
-  RULE_1_DUPLICATE_CHARGE: "Possible duplicate",
-  RULE_2_BENCHMARK_SPIKE: "Above published rate",
-  RULE_3_NCCI_UNBUNDLING: "Charges that belong together",
-  RULE_4_ER_ACUITY_MISMATCH: "ER level question",
-  RULE_5_WRONGFUL_DENIAL: "Denied claim",
-};
 
 function savingsText(minor: number | null, currency: string) {
   return minor == null ? "No savings estimate" : `${formatBillAmount(minor, currency)} potential savings`;
@@ -61,7 +55,7 @@ export default function SamplesPage() {
                   <p>
                     <span className="font-medium">Expected: </span>
                     {savingsText(sample.expected.potentialSavingsMinor, sample.expected.currency)}
-                    {sample.expected.ruleIds.length ? ` · ${sample.expected.ruleIds.map((id) => ruleLabels[id]).join(", ")}` : " · no issues found"}
+                    {sample.expected.ruleIds.length ? ` · ${sample.expected.ruleIds.map((id) => ruleLabels[id as keyof typeof ruleLabels]).join(", ")}` : " · no issues found"}
                   </p>
                   {coverage && sample.expectedWithCoverage && (
                     <p className="text-muted">

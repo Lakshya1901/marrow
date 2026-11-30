@@ -1,5 +1,0 @@
-env:
-  - variable: NEXT_PUBLIC_CMS_OVERCHARGE_MULTIPLIER
-    value: "3.0"
-    availability:
-      - BUILD

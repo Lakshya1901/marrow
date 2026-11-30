@@ -29,8 +29,10 @@ const recipients: Record<PacketKind, string> = {
   state_regulator: "State insurance department",
 };
 
-export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses, cloudPreview, cloudModelName }: {
+export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses, cloudPreview, cloudModelName, onMarkSubmitted }: {
   cloudModelName?: string;
+  /** Saves the portal submission to the patient's Firestore checklist. */
+  onMarkSubmitted?: () => Promise<void>;
   claim: ClaimDocument;
   report: AuditReport;
   ai: AI | null;
@@ -51,6 +53,24 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
   const [email, setEmail] = useState("");
   const [portal, setPortal] = useState("");
   const [filed, setFiled] = useState(false);
+  const [filedNote, setFiledNote] = useState("");
+
+  async function recordSubmission(checked: boolean) {
+    setFiled(checked);
+    setFiledNote("");
+    if (!checked) return;
+    if (!onMarkSubmitted) {
+      setFiledNote("Marked as submitted. Check your insurer’s confirmation for the official status.");
+      return;
+    }
+    setFiledNote("Saving to your checklist…");
+    try {
+      await onMarkSubmitted();
+      setFiledNote("Saved to your checklist as “Appeal sent”. Update it from the home page when you hear back.");
+    } catch {
+      setFiledNote("Marked as submitted here, but the checklist couldn’t be saved. Try again when connected.");
+    }
+  }
   const prose = draft && { insurance_claim: null, hospital_dispute: draft.disputeNarrative, insurer_appeal: draft.appealNarrative, state_regulator: draft.regulatorNarrative }[kind];
   const message = editedMessages[kind] ?? (kind === initialKind ? opening : {
     hospital_dispute: "Please review the following charges and confirm what I owe.",
@@ -110,6 +130,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           setKind(event.target.value as PacketKind);
           setEmail("");
           setFiled(false);
+          setFiledNote("");
         }} className="marrow-select max-w-full text-sm" style={{ appearance: "auto", paddingInlineEnd: "1rem" }}>
           <option value="hospital_dispute">Dispute a doctor or hospital bill</option>
           <option value="insurance_claim">Prepare an insurance claim</option>
@@ -190,8 +211,8 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           {insurerPortal && <p><a href={insurerPortal} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-action underline">
             Open insurer portal <ArrowUpRight className="size-4" aria-hidden="true" />
           </a></p>}
-          <label className="flex w-fit items-start gap-2"><input type="checkbox" checked={filed} onChange={(event) => setFiled(event.target.checked)} className="mt-1 accent-action" /> I submitted it in my insurer’s portal.</label>
-          {filed && <p role="status" className="text-muted">Marked as submitted for this session. Check your insurer’s confirmation for the official status.</p>}
+          <label className="flex w-fit items-start gap-2"><input type="checkbox" checked={filed} onChange={(event) => void recordSubmission(event.target.checked)} className="mt-1 accent-action" /> I submitted it in my insurer’s portal.</label>
+          {filedNote && <p role="status" className="text-muted">{filedNote}</p>}
         </div>}
         {report.countryCode === "US" && !isNewClaim && <VerifiedPortals compact />}
       </section>}

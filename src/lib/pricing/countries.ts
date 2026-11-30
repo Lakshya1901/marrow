@@ -43,7 +43,7 @@ const DEFAULT_COUNTRY_PRICING: Record<string, CountryPricingMetadata> = {
     requiresDetailPrompt: "Confirm province/territory of care (only Ontario OHIP is scoped)",
   },
   FR: {
-    pricingScopeLabel: "Bill review only (Assurance Maladie CCAM tariffs pending verification)",
+    pricingScopeLabel: "Bill review only (Assurance Maladie CCAM tariffs not yet included)",
     status: "bill_review_only",
     currency: "EUR",
   },
@@ -54,7 +54,7 @@ const DEFAULT_COUNTRY_PRICING: Record<string, CountryPricingMetadata> = {
     requiresDetailPrompt: "Confirm CGHS eligibility, city tier (X/Y/Z), and ward entitlement",
   },
   NZ: {
-    pricingScopeLabel: "Bill review only (ACC injury contributions pending verification)",
+    pricingScopeLabel: "Bill review only (ACC injury contributions not yet included)",
     status: "bill_review_only",
     currency: "NZD",
     requiresDetailPrompt: "Confirm ACC injury claim eligibility and provider class",
@@ -66,7 +66,7 @@ const DEFAULT_COUNTRY_PRICING: Record<string, CountryPricingMetadata> = {
     requiresDetailPrompt: "Confirm billed fee component (Surgeon, Anaesthetist, or Hospital)",
   },
   GB: {
-    pricingScopeLabel: "Bill review only (NHS England secondary care pending verification)",
+    pricingScopeLabel: "Bill review only (NHS England secondary care not yet included)",
     status: "bill_review_only",
     currency: "GBP",
     requiresDetailPrompt: "Confirm NHS England secondary-care commissioner/provider activity",
