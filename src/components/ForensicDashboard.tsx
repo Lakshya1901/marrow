@@ -313,7 +313,6 @@ export function ForensicDashboard() {
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
           <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
-          <button type="button" onClick={() => fileInput.current?.click()} className="min-h-11 underline underline-offset-4">Upload file</button>
           <a href="https://github.com/Lakshya1901/marrow" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
           <span className="text-xs text-muted">YouTube video coming soon</span>
         </nav>
