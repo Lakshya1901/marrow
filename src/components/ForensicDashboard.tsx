@@ -318,7 +318,7 @@ export function ForensicDashboard() {
           <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
-          {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>}
+          {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 cursor-pointer underline underline-offset-4">New bill / examples</button>}
           <a href="/how-it-works" className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</a>
           <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
           <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
