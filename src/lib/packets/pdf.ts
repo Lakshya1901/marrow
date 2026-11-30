@@ -4,6 +4,7 @@ import type { AuditReport, ClaimDocument } from "@/types/marrow";
 
 const letterTitles: Record<PacketKind, string> = {
   hospital_dispute: "Request to review my bill",
+  insurance_claim: "Insurance claim cover letter",
   insurer_appeal: "Request to review my claim",
   state_regulator: "Request for help with my claim",
 };
@@ -84,6 +85,7 @@ export function buildPacketPdfBytes(
   } else {
     const recipient = {
       hospital_dispute: doc.facility?.name || "Billing office",
+      insurance_claim: doc.payer?.name || "Insurance claims team",
       insurer_appeal: doc.payer?.name || "Insurance appeals team",
       state_regulator: "State insurance department",
     }[kind];
@@ -94,7 +96,10 @@ export function buildPacketPdfBytes(
       paragraph(`Claim number: ${doc.payer.claimNumber}`, 11);
     }
     y += 14;
-    paragraph(message?.trim() || "Please review this bill and send me a written explanation. If a charge was entered in error, please send me a corrected statement.");
+    paragraph(message?.trim() || (kind === "insurance_claim"
+      ? "Please review the attached itemized bill for reimbursement under my plan."
+      : "Please review this bill and send me a written explanation. If a charge was entered in error, please send me a corrected statement."));
+    if (kind === "insurance_claim") paragraph("Attach the insurer’s claim form, itemized bill and proof of payment if requested. Add your member ID to the insurer’s form.", 11);
   }
 
   if (doc.extractionIncomplete?.isIncomplete) {
@@ -109,7 +114,7 @@ export function buildPacketPdfBytes(
     ensureSpace(50);
     pdf.setDrawColor(203, 188, 168);
     pdf.line(margin, y - 17, width - margin, y - 17);
-    paragraph("Charges to review", 12, true);
+    paragraph(kind === "insurance_claim" ? "Itemized charges" : "Charges to review", 12, true);
     for (const line of lines) {
       const codes = [line.cptCode, ...line.carcCodes].filter(Boolean).join(", ");
       const amount = formatCharge(line.billedMinor, doc.currency);

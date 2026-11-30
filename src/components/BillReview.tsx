@@ -154,6 +154,8 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const savings = chargesToReview?.total ?? null;
   const showDuplicateOnly = chargesToReview?.amounts.length === 1 && chargesToReview.amounts[0].line.id === duplicate?.id;
   const savingsPercent = savings && patientShare ? (savings / patientShare) * 100 : null;
+  const fullBill = report.totalBilledMinor;
+  const showFullBill = !claim.extractionIncomplete?.isIncomplete && patientShare != null && fullBill > 0 && patientShare <= fullBill;
   const question = isCombinedExample && duplicate
     ? "I had one knee MRI. Can you check why it appears on lines 1 and 3, and confirm what I owe?"
     : duplicate
@@ -217,17 +219,20 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           </figcaption>
           {savingsPercent != null && patientShare != null && (
             <div className="mt-5 border-t border-rule pt-4">
-              <p className="text-sm font-medium">Potential savings from your {money(patientShare, claim.currency)} share</p>
-              {!claim.extractionIncomplete?.isIncomplete && (
-                <p className="mt-1 text-sm text-muted">The full bill is {money(report.totalBilledMinor, claim.currency)}. The statement lists {money(patientShare, claim.currency)} as your share.</p>
-              )}
-              <div className="my-3 flex h-3 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
-                <span className="bg-action" style={{ width: `${savingsPercent}%` }} />
+              <p className="text-sm font-medium"><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</p>
+              <p className="mt-1 text-sm text-muted">
+                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "The chart shows the patient share listed on the statement."}
+              </p>
+              <div className="my-3 flex h-4 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
+                <span className="bg-action" style={{ width: `${savings / (showFullBill ? fullBill : patientShare) * 100}%` }} />
+                <span className="bg-[#9eae99]" style={{ width: `${(patientShare - savings) / (showFullBill ? fullBill : patientShare) * 100}%` }} />
+                {showFullBill && <span className="flex-1 bg-rule" />}
               </div>
-              <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted sm:text-sm">
-                <span><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Potential savings · {money(savings, claim.currency)}</span>
-                <span><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Your share after all corrections · {money(patientShare - savings, claim.currency)}</span>
-              </div>
+              <ul className="grid gap-2 text-xs text-muted sm:grid-cols-3 sm:text-sm">
+                <li><span className="mr-1.5 inline-block size-2.5 bg-action" aria-hidden="true" />Potential savings · {money(savings, claim.currency)}</li>
+                <li><span className="mr-1.5 inline-block size-2.5 bg-[#9eae99]" aria-hidden="true" />Your share if corrected · {money(patientShare - savings, claim.currency)}</li>
+                {showFullBill && <li><span className="mr-1.5 inline-block size-2.5 bg-rule" aria-hidden="true" />Outside your listed share · {money(fullBill - patientShare, claim.currency)}</li>}
+              </ul>
             </div>
           )}
           {!showDuplicateOnly && chargesToReview && <details className="mt-4 text-sm">

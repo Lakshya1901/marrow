@@ -5,7 +5,7 @@ import { runDeterministicAudit } from "@/lib/audit/engine";
 import { getBundledSchedulesForCountry } from "@/lib/pricing/schedule-registry";
 import { SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
 
-describe("3-Packet Markdown & PDF Patient-Defense Exports", () => {
+describe("Markdown & PDF Patient-Defense Exports", () => {
   it("embeds deterministic citations and persistent disclaimer in US Markdown and PDF packets", () => {
     const claim = SYNTHETIC_SAMPLE_CASES[3].buildClaim(); // Wrongful MRI Denial
     const report = runDeterministicAudit(claim, {
@@ -23,6 +23,20 @@ describe("3-Packet Markdown & PDF Patient-Defense Exports", () => {
       const pdfHeader = new TextDecoder().decode(pdfBytes.slice(0, 5));
       expect(pdfHeader).toBe("%PDF-");
     }
+  });
+
+  it("exports a reimbursement cover letter with itemized charges and attachment guidance", () => {
+    const claim = SYNTHETIC_SAMPLE_CASES[2].buildClaim();
+    const report = runDeterministicAudit(claim);
+    const message = "Please reimburse this itemized bill.";
+    const lines = claim.lineItems.map(line => line.id);
+    const markdown = buildPacketMarkdown("insurance_claim", claim, report, message);
+    const pdf = new TextDecoder().decode(buildPacketPdfBytes("insurance_claim", claim, report, message, lines));
+    expect(markdown).toContain(message);
+    expect(markdown).toContain("proof of payment");
+    expect(pdf).toContain("Insurance claim cover letter");
+    expect(pdf).toContain("Itemized charges");
+    expect(pdf).toContain("Line 1:");
   });
 
   it("marks regulator routing unavailable for non-US claims while keeping hospital dispute active", () => {

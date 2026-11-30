@@ -63,7 +63,7 @@ function buildEvidenceSection(report: AuditReport, doc: ClaimDocument): string {
   return lines.join("\n");
 }
 
-export type PacketKind = "insurer_appeal" | "state_regulator" | "hospital_dispute";
+export type PacketKind = "insurance_claim" | "insurer_appeal" | "state_regulator" | "hospital_dispute";
 
 export function buildPacketMarkdown(
   kind: PacketKind,
@@ -79,6 +79,18 @@ export function buildPacketMarkdown(
       : `${doc.serviceDateStart} to ${doc.serviceDateEnd}`;
   const evidence = buildEvidenceSection(report, doc);
   const isUS = report.countryCode === "US";
+
+  if (kind === "insurance_claim") {
+    return [
+      "# Insurance claim cover letter",
+      "",
+      aiNarrative?.trim() || "Please review the attached itemized bill for reimbursement under my plan.",
+      "",
+      "Add your member ID and attach the insurer’s required claim form, itemized bill, and proof of payment if requested.",
+      "",
+      PERSISTENT_DISCLAIMER,
+    ].join("\n");
+  }
 
   if (kind === "insurer_appeal") {
     return [

@@ -306,15 +306,17 @@ export function ForensicDashboard() {
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 sm:px-10"
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void ingest(file); }}>
-      <header className="flex min-h-20 items-center justify-between gap-4 border-b border-rule">
+      <header className="flex min-h-20 flex-wrap items-center justify-between gap-x-4 border-b border-rule py-2">
         <button type="button" onClick={begin} className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-brand">
           <Image src="/marrow-mark.png" alt="" width={30} height={30} />
           <span className="marrow-heading text-[1.75rem] leading-none">Marrow</span>
         </button>
-        {claim && <div className="flex flex-wrap justify-end gap-x-4 text-sm font-medium text-action">
+        <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
           <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>
           <button type="button" onClick={() => fileInput.current?.click()} className="min-h-11 underline underline-offset-4">Upload file</button>
-        </div>}
+          <a href="https://github.com/Lakshya1901/marrow" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
+          <span className="text-xs text-muted">YouTube video coming soon</span>
+        </nav>
       </header>
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />

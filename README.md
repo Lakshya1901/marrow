@@ -35,7 +35,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and choose **Try an example**. The combined sample covers a repeated knee MRI charge, an emergency-room billing level, bloodwork that may overlap, and an MRI insurance denial. It includes a chart of billed charges. Choose **Start resolving this bill** to review a draft, download a PDF, or find the U.S. insurance complaint directory. With your own bill, enter a verified billing address to open the draft in your email app. The example, checks on supported structured bills, and local letter work without Firebase credentials.
+Open http://localhost:3000 and choose **Try an example**. The combined sample covers a repeated knee MRI charge, an emergency-room billing level, bloodwork that may overlap, and an MRI insurance denial. It includes a chart of billed charges. Choose **Start resolving this bill** to prepare a doctor or hospital billing dispute, an insurance claim cover letter, an appeal, or a U.S. state insurance complaint. Each option explains which documents to attach and where to submit them. With your own bill, enter a verified billing address to open the draft in your email app. The example, checks on supported structured bills, and local letter work without Firebase credentials.
 
 ## Firebase AI Logic on Chrome
 
