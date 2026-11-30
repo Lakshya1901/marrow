@@ -254,57 +254,62 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       {claim.lineItems.some((line) => line.carcCodes.includes("PR-242")) && <p className="mb-4 text-sm leading-relaxed text-muted">
         The insurer used code PR-242. Ask the insurer to verify the provider’s network status and explain the amount assigned to you.
       </p>}
-      {chartTotal > 0 && (
-        <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
-          <figcaption id="bill-visual">
-            <p className="text-sm font-semibold">{savings != null ? "Potential savings" : showFullBill ? "Full bill breakdown" : useChargeCount ? "Lines reviewed" : "Charges we could read"}</p>
-            <p id={savings != null ? "potential-savings" : undefined} className="marrow-amount mt-1 text-5xl sm:text-6xl">{!showAllocation && useChargeCount ? chartTotal : money(savings ?? (showFullBill ? fullBill : chartTotal), claim.currency)}</p>
-            {savings != null && (
-            <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
-              {showDuplicateOnly
+      <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
+        <figcaption>
+          <p id="bill-visual" className="text-sm font-semibold">Potential savings</p>
+          <p id="potential-savings" className={`marrow-amount mt-1 ${savings == null ? "text-3xl sm:text-4xl" : "text-5xl sm:text-6xl"}`}>
+            {savings == null ? "Estimate unavailable" : money(savings, claim.currency)}
+          </p>
+          <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
+            {savings == null
+              ? "The available bill details don’t support a savings estimate yet. You can still review the charges below."
+              : showDuplicateOnly
                 ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
                 : isCombinedExample
                   ? "This is the most Casey could save if all four listed charges are corrected. The brain MRI makes up most of the estimate and depends on the insurer’s appeal decision."
                   : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
-            </p>
-            )}
-          </figcaption>
-          {chartTotal > 0 && (
-            <div className="mt-5 border-t border-rule pt-4">
-              {savingsPercent != null && patientShare != null && <p className="text-sm font-medium"><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</p>}
-              {!showAllocation && <p className="text-sm text-muted">
-                {useChargeCount ? "The bar shows how many lines were flagged." : "The bar shows billed charges. Flagged amounts are the full charges to review."}
-              </p>}
-              {savingsPercent != null && <p className="mt-1 text-sm text-muted">
-                {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}` : "This bar covers the share listed on the bill."}
-              </p>}
-              <div className="my-3 flex h-5 overflow-hidden rounded-sm" aria-hidden="true">
-                {chartSegments.map(({ label, amount, color }) => <span key={label} className={color} style={{ width: `${amount / chartTotal * 100}%` }} />)}
-              </div>
-              <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
-                {chartSegments.map(({ label, amount, color }) => <li key={label} className="flex items-baseline gap-2">
-                  <span className={`size-2.5 shrink-0 ${color}`} aria-hidden="true" />
-                  <span>{label} · <strong className="font-medium tabular-nums text-ink">{!showAllocation && useChargeCount ? amount : money(amount, claim.currency)}</strong></span>
-                </li>)}
-              </ul>
+          </p>
+        </figcaption>
+        <div className="mt-5 border-t border-rule pt-4">
+          <p className="text-sm font-medium">
+            {savingsPercent != null && patientShare != null
+              ? <><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</>
+              : "Savings percentage unavailable"}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}`
+              : showAllocation ? "This bar covers the share listed on the bill."
+              : useChargeCount ? `Lines reviewed · ${chartTotal}`
+              : `Charges shown in this bar · ${money(chartTotal, claim.currency)}`}
+          </p>
+          {chartTotal > 0 && <>
+            <div className="my-3 flex h-5 overflow-hidden rounded-sm" aria-hidden="true">
+              {chartSegments.map(({ label, amount, color }) => <span key={label} className={color} style={{ width: `${amount / chartTotal * 100}%` }} />)}
             </div>
-          )}
-          {savings != null && !showDuplicateOnly && chargesToReview && <details open={isCombinedExample || undefined} className="mt-4 text-sm">
-            <summary className="cursor-pointer font-medium">See the charges included</summary>
-            <ul className="mt-2 space-y-1">
-              {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
-                <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
+            <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
+              {chartSegments.map(({ label, amount, color }) => <li key={label} className="flex items-baseline gap-2">
+                <span className={`size-2.5 shrink-0 ${color}`} aria-hidden="true" />
+                <span>{label} · <strong className="font-medium tabular-nums text-ink">{!showAllocation && useChargeCount ? amount : money(amount, claim.currency)}</strong></span>
               </li>)}
             </ul>
-            {isCombinedExample && <div className="mt-3 space-y-2 leading-relaxed text-muted">
-              <p>Ask the billing office to verify the repeat scan and explain whether the calcium and potassium tests were billed separately for a reason.</p>
-              <p>Ask the insurer for the reason it denied the brain MRI. Check the denial against the actual policy and the clinician’s records before appealing.</p>
-              <p>The emergency room charge is worth asking about separately. A published benchmark can help frame that question. The estimate excludes the emergency room charge.</p>
-            </div>}
-          </details>}
-        </figure>
-      )}
-      {duplicate && savings == null && <p className="mt-5 text-sm text-muted">The possible duplicate is worth checking. We don’t have enough information to estimate how much your balance could change.</p>}
+          </>}
+        </div>
+        <details open={isCombinedExample || undefined} className="mt-4 text-sm">
+          <summary className="cursor-pointer font-medium">See the charges included</summary>
+          {savings != null && chargesToReview ? <ul className="mt-2 space-y-1">
+            {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
+              <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
+            </li>)}
+          </ul> : <p className="mt-2 text-muted">
+            See the itemized chart below for the billed charges. Any amounts flagged for review are billed amounts.
+          </p>}
+          {isCombinedExample && <div className="mt-3 space-y-2 leading-relaxed text-muted">
+            <p>Ask the billing office to verify the repeat scan and explain whether the calcium and potassium tests were billed separately for a reason.</p>
+            <p>Ask the insurer for the reason it denied the brain MRI. Check the denial against the actual policy and the clinician’s records before appealing.</p>
+            <p>The emergency room charge is worth asking about separately. A published benchmark can help frame that question. The estimate excludes the emergency room charge.</p>
+          </div>}
+        </details>
+      </figure>
 
       <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
         <div>
