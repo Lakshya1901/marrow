@@ -1,3 +1,5 @@
+import { VerifiedPortals } from "@/components/VerifiedPortals";
+import { ToolComparison } from "@/components/ToolComparison";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DatasetRelease } from "@/components/DatasetRelease";
@@ -53,6 +55,10 @@ export default function HowItWorksPage() {
           <h1 className="marrow-heading text-4xl sm:text-6xl">How Marrow works</h1>
           <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">Your original bill stays in your browser. Firebase delivers the app and its public reference data, and can help explain findings when you request it.</p>
         </header>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-action">
+          <a className="underline underline-offset-4" href={`${SITE.github}/blob/main/docs/how-it-works.md`}>Read full architecture &amp; diagrams on GitHub →</a>
+          <Link className="underline underline-offset-4" href="/firebase-logic">Inspect Firebase runtime</Link>
+        </div>
         <figure aria-labelledby="architecture">
           <h2 id="architecture" className="marrow-heading text-3xl">Architecture</h2>
           <figcaption className="mt-2 text-sm text-muted">Select any item to see what it handles.</figcaption>
@@ -99,6 +105,11 @@ export default function HowItWorksPage() {
           </div>
           <a href={`${SITE.github}/tree/main/src/data`} className="mt-3 inline-flex min-h-11 items-center text-sm text-action underline underline-offset-4">Browse the dataset and fictional examples on GitHub</a>
         </section>
+        <section aria-labelledby="filing-links">
+          <h2 id="filing-links" className="marrow-heading mb-3 text-3xl">Official filing guides</h2>
+          <VerifiedPortals />
+        </section>
+        <ToolComparison />
       </div>
       <footer className="flex flex-wrap gap-x-5 border-t border-rule py-3 text-sm text-action">
         <a href={SITE.github} className="inline-flex min-h-11 items-center underline">GitHub</a>

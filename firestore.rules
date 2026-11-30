@@ -2,8 +2,34 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only this document is public. Its three fields describe a public dataset release.
-    // It is maintained by project administrators, with all browser writes denied.
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function boundedInteger(value, minimum, maximum) {
+      return value is int && value >= minimum && value <= maximum;
+    }
+
+    function validChecklist(data) {
+      return data.keys().hasOnly([
+        'title', 'currency', 'potentialSavingsMinor', 'countryCode', 'ruleIds',
+        'lineCount', 'resolutionStatus', 'updatedAtMs'
+      ])
+      && data.title == 'Medical bill checklist'
+      && data.currency is string && data.currency.matches('^[A-Z]{3}$')
+      && (data.countryCode == null || (data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$')))
+      && (data.potentialSavingsMinor == null || boundedInteger(data.potentialSavingsMinor, 0, 100000000))
+      && data.ruleIds is list && data.ruleIds.size() <= 5
+      && data.ruleIds.toSet().size() == data.ruleIds.size()
+      && data.ruleIds.hasOnly(['RULE_1_DUPLICATE_CHARGE', 'RULE_2_BENCHMARK_SPIKE',
+        'RULE_3_NCCI_UNBUNDLING', 'RULE_4_ER_ACUITY_MISMATCH', 'RULE_5_WRONGFUL_DENIAL'])
+      && boundedInteger(data.lineCount, 1, 10000)
+      && data.resolutionStatus in ['reviewing', 'called_billing', 'appeal_sent', 'resolved']
+      && boundedInteger(data.updatedAtMs, 0, 4102444800000);
+    }
+
+    // Public metadata is provisioned by administrators. Clients may get named documents.
     match /publicCatalog/datasetRelease {
       allow get: if resource.data.keys().hasOnly(['version', 'publishedOn', 'notice'])
         && resource.data.version is string
@@ -12,6 +38,27 @@ service cloud.firestore {
         && resource.data.publishedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && resource.data.notice is string
         && resource.data.notice.size() <= 240;
+      allow write: if false;
+    }
+
+    match /publicCatalog/verifiedPortals {
+      allow get: if resource.data.keys().hasOnly(['appeals', 'cms', 'stateDirectory', 'datasetNote'])
+        && resource.data.appeals == 'https://www.healthcare.gov/appeal-insurance-company-decision/'
+        && resource.data.cms == 'https://www.cms.gov/medical-bill-rights'
+        && resource.data.stateDirectory == 'https://content.naic.org/state-insurance-departments'
+        && resource.data.datasetNote is string && resource.data.datasetNote.size() > 0
+        && resource.data.datasetNote.size() <= 240;
+      allow write: if false;
+    }
+
+    // Random Firestore review IDs are independent of entries on the uploaded bill.
+    match /users/{userId}/savedReviews/{reviewId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && reviewId.matches('^[A-Za-z0-9]{20}$')
+        && validChecklist(request.resource.data) && request.resource.data.resolutionStatus == 'reviewing';
+      allow update: if isOwner(userId) && reviewId.matches('^[A-Za-z0-9]{20}$')
+        && validChecklist(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolutionStatus', 'updatedAtMs']);
     }
   }
 }

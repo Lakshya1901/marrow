@@ -135,3 +135,10 @@ it("keeps an explanation on-device when cloud fallback was not authorized", asyn
   expect((await runFeatureBLineTriage(ai, redactedSummary, report, false)).ok).toBe(false);
   expect(getGenerativeModel).toHaveBeenCalledExactlyOnceWith(ai, expect.objectContaining({ mode: InferenceMode.ONLY_ON_DEVICE }));
 });
+
+it("restricts Remote Config model selections to supported IDs", async () => {
+  const { allowlistedCloudModel } = await import("@/lib/firebase/models");
+  expect(allowlistedCloudModel("gemini-3.8-flash")).toBe("gemini-3.8-flash");
+  expect(allowlistedCloudModel("gemini-2.5-flash")).toBe("gemini-3.5-flash-lite");
+  expect(allowlistedCloudModel("arbitrary-model")).toBe("gemini-3.5-flash-lite");
+});

@@ -4,8 +4,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: `Marrow | ${SITE.headline}`,
-  description: SITE.description,
-  openGraph: { title: `Marrow | ${SITE.headline}`, description: SITE.description, url: "https://usemarrow.web.app/" },
+  description: `${SITE.tagline} ${SITE.description}`,
+  openGraph: { title: `Marrow | ${SITE.headline}`, description: `${SITE.tagline} ${SITE.description}`, url: "https://usemarrow.web.app/" },
 };
 
 export default function RootLayout({

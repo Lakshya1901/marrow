@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { measure, startTiming } from "@/lib/firebase/perf";
 
 import { ChevronDown } from "lucide-react";
 import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
@@ -21,6 +23,7 @@ import { extractPdfLocallyInBrowser } from "@/lib/parsers/pdf-client";
 import { findCountryByCodeOrAlias } from "@/lib/pricing/countries";
 import { getBundledSchedulesForCountry, refreshSchedulesForCountryOnline } from "@/lib/pricing/schedule-registry";
 import type { ClaimDocument, InferenceRouteSource, PricingScheduleSnapshot } from "@/types/marrow";
+import { SavedBillCheckIns } from "./ReviewVault";
 import { BillReview } from "./BillReview";
 import { CountryPicker } from "./CountryPicker";
 
@@ -53,7 +56,7 @@ export function ForensicDashboard() {
   useEffect(() => {
     let current = true;
     void initializeMarrowFirebase().then((value) => { if (current) setFirebase(value); });
-    void checkOnDeviceNanoAvailability().then((state) => { if (current) setNano({ state, percent: 0, busy: false }); });
+    void measure("marrow_nano_availability", () => checkOnDeviceNanoAvailability()).then((state) => { if (current) setNano({ state, percent: 0, busy: false }); });
     return () => { current = false; scheduleRequest.current?.abort(); scanRequest.current?.abort(); };
   }, []);
 
@@ -95,10 +98,18 @@ export function ForensicDashboard() {
     return { ...claim, requiresSchemeDetail: { ...scheme, countryCode: country, selectedValue: selectedScheme } };
   }, [claim, country, scheme, selectedScheme]);
 
-  const report = useMemo(() => reviewClaim ? runDeterministicAudit(reviewClaim, {
-    schedules: compatibleSchedules,
-    multiplierThreshold: firebase?.cmsOverchargeMultiplier,
-  }) : null, [reviewClaim, compatibleSchedules, firebase?.cmsOverchargeMultiplier]);
+  const report = useMemo(() => {
+    if (!reviewClaim) return null;
+    const end = startTiming("marrow_deterministic_audit");
+    try {
+      return runDeterministicAudit(reviewClaim, {
+        schedules: compatibleSchedules,
+        multiplierThreshold: firebase?.cmsOverchargeMultiplier,
+      });
+    } finally {
+      end();
+    }
+  }, [reviewClaim, compatibleSchedules, firebase?.cmsOverchargeMultiplier]);
 
   function begin() {
     request.current += 1;
@@ -138,9 +149,9 @@ export function ForensicDashboard() {
     scanRequest.current = controller;
     setStatus("Starting local text recognition (non-generative OCR)…");
     try {
-      const { texts, unreadPages } = await recognizeBillImages(inlineImages, controller.signal, (page, total, progress) => {
+      const { texts, unreadPages } = await measure("marrow_local_ocr", () => recognizeBillImages(inlineImages, controller.signal, (page, total, progress) => {
         if (request.current === token) setStatus(`Scanning on this device · page ${page} of ${total} · ${progress}%`);
-      });
+      }));
       if (request.current !== token) return;
       const text = [rawText, ...texts].filter(Boolean).join("\n");
       const sections = /\.pdf$/i.test(filename) ? parsePdfBillSections(text, filename) : [];
@@ -159,10 +170,10 @@ export function ForensicDashboard() {
       }
       const service = firebase ?? await initializeMarrowFirebase();
       let extracted = null;
-      if (text && service.ai && await checkOnDeviceNanoAvailability() === "available") {
+      if (text && service.ai && await measure("marrow_nano_availability", () => checkOnDeviceNanoAvailability()) === "available") {
         if (request.current !== token) return;
         setStatus("Reading the scanned text on this device…");
-        const result = await runFeatureAOnDeviceExtraction(service.ai, { filename, rawText: text }).catch(() => null);
+        const result = await measure("marrow_feature_a_on_device", () => runFeatureAOnDeviceExtraction(service.ai, { filename, rawText: text })).catch(() => null);
         if (result?.ok && result.claim?.lineItems.length) extracted = result;
       }
       if (request.current !== token) return;
@@ -190,7 +201,7 @@ export function ForensicDashboard() {
 
   async function readPrivately(reading: PendingReading, token: number) {
     const service = firebase ?? await initializeMarrowFirebase();
-    const availability = await checkOnDeviceNanoAvailability();
+    const availability = await measure("marrow_nano_availability", () => checkOnDeviceNanoAvailability());
     if (request.current !== token) return;
     setNano({ state: availability, percent: 0, busy: false });
     if (reading.input.inlineImages?.length && (!service.ai || availability !== "available" || reading.input.rawText || await checkOnDeviceNanoAvailability(true) !== "available")) {
@@ -206,7 +217,7 @@ export function ForensicDashboard() {
       setStatus("We couldn’t find itemized charges in this text. Try a clearer scan or a bill that lists each charge.");
       return;
     }
-    const result = await runFeatureAOnDeviceExtraction(service.ai, reading.input).catch(() => null);
+    const result = await measure("marrow_feature_a_on_device", () => runFeatureAOnDeviceExtraction(service.ai, reading.input)).catch(() => null);
     if (request.current !== token) return;
     if (!result?.ok || !result.claim?.lineItems.length) {
       if (reading.input.inlineImages?.length) {
@@ -339,24 +350,22 @@ export function ForensicDashboard() {
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
           {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 cursor-pointer underline underline-offset-4">New bill / examples</button>}
-          <a href="/how-it-works" className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</a>
+          <Link href="/how-it-works" className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
+          <Link href="/firebase-logic" className="inline-flex min-h-11 items-center underline underline-offset-4">Firebase logic</Link>
           <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
           <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
         </nav>
       </header>
+      {firebase?.siteNoticeBanner && <p role="status" className="mt-4 border-l-2 border-brand bg-sheet px-4 py-2 text-sm wrap-anywhere">{firebase.siteNoticeBanner}</p>}
       <input ref={fileInput} type="file" className="hidden" aria-label="Medical bill file" accept=".pdf,.png,.jpg,.jpeg,.txt,.json,.edi,.x12"
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ingest(file); }} />
       {!claim && (
         <section className="flex-1 pb-12 pt-8 sm:pt-14">
           <div className="grid gap-7 border-t-2 border-brand bg-sheet px-6 py-8 md:grid-cols-[minmax(0,1fr)_13rem] md:items-center md:px-9 md:py-12">
             <div>
-              <h1 className="marrow-heading text-[clamp(1.75rem,9.3vw,2.5rem)] leading-[1.06] sm:text-5xl lg:text-6xl">
-                <span>Make every charge</span>{" "}
-                <span className="block text-brand italic">answer for itself.</span>
-              </h1>
-              <p className="mt-5 max-w-[43ch] text-base leading-relaxed text-muted">
-                Find charges that could be costing you money. Compare what the hospital asks for with what insurance says you owe, then prepare a dispute, claim, or appeal.
-              </p>
+              <h1 className="marrow-heading max-w-[16ch] text-balance text-4xl leading-[1.06] sm:text-5xl lg:text-6xl">{SITE.headline}</h1>
+              <p className="mt-3 font-semibold text-brand">{SITE.tagline}</p>
+              <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted">{SITE.description}</p>
             </div>
             <div className="flex flex-col gap-1 border-t border-rule pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">
               <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="min-h-11 w-full rounded-sm bg-brand px-4 font-medium text-paper hover:bg-brand-hover disabled:opacity-60">
@@ -377,6 +386,7 @@ export function ForensicDashboard() {
             </div>
           </div>
           <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. You choose whether to request online AI help or share a claim packet.</p>
+          {firebase?.app && <SavedBillCheckIns app={firebase.app} />}
           {status && <p role="status" className="mt-5 text-sm text-ink">{status}</p>}
           {scanText && <details className="mt-3 text-sm">
             <summary className="w-fit cursor-pointer py-2 font-medium">View scanned text on this device</summary>

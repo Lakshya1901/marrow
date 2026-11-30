@@ -1,5 +1,6 @@
 "use client";
 
+import { allowlistedCloudModel, DEFAULT_CLOUD_MODEL } from "@/lib/firebase/models";
 import {
   getGenerativeModel,
   InferenceMode,
@@ -374,6 +375,7 @@ export async function runFeatureBLineTriage(
   redactedSummary: RedactedClaimSummary,
   report: AuditReport,
   allowCloud: boolean,
+  cloudModelName: string = DEFAULT_CLOUD_MODEL,
 ): Promise<{ ok: boolean; result?: AiTriageResult; errorMessage?: string }> {
   const validation = validatePreCloudRouteBPayload(redactedSummary);
   if (!validation.valid) {
@@ -396,7 +398,7 @@ export async function runFeatureBLineTriage(
   if (!outbound.valid) return { ok: false, errorMessage: outbound.errors.join(" ") };
 
   const cloud = {
-    model: "gemini-3.5-flash-lite",
+    model: allowlistedCloudModel(cloudModelName),
     generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
   };
   const prompt = [
@@ -458,6 +460,7 @@ export async function runFeatureCPolicyCrossCheckAndDraft(
   redactedSummary: RedactedClaimSummary,
   report: AuditReport,
   policyClauses: string[] = [],
+  cloudModelName: string = DEFAULT_CLOUD_MODEL,
 ): Promise<{ ok: boolean; result?: AiDraftResult; errorMessage?: string }> {
   const payloadCheck = validatePreCloudRouteBPayload(redactedSummary);
   if (!payloadCheck.valid) {
@@ -480,7 +483,7 @@ export async function runFeatureCPolicyCrossCheckAndDraft(
   }
   const promptPayload = buildSanitizedCloudPayload(redactedSummary, report, { policyClauses });
 
-  const modelName = "gemini-3.5-flash-lite";
+  const modelName = allowlistedCloudModel(cloudModelName);
   const model = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {

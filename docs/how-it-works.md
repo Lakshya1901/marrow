@@ -1,6 +1,6 @@
 # How Marrow works
 
-[Open the app](https://usemarrow.web.app/)
+[Open the app](https://usemarrow.web.app/) · [Interactive review guide](https://usemarrow.web.app/how-it-works) · [Firebase architecture](firebase-logic.md)
 
 ## Architecture and data boundaries
 
@@ -50,3 +50,14 @@ Download a reimbursement claim or appeal PDF, gather the items your insurer requ
 ## Related tools
 
 [CMS](https://www.cms.gov/medical-bill-rights/help/guides/explanation-of-benefits) explains how to read an insurer statement. [Goodbill](https://www.goodbill.com/) offers plan and member billing services. [Dollar For](https://forms.dollarfor.org/eligibility_screener.php) helps screen for hospital assistance. Marrow combines an on-device bill review, an inspectable opt-in AI explanation, and a patient-controlled filing handoff.
+
+## How the options compare
+
+| Capability | Marrow | Cloud chatbots | [Goodbill](https://www.goodbill.com/) | [CMS guides](https://www.cms.gov/medical-bill-rights) | [Dollar For](https://forms.dollarfor.org/eligibility_screener.php) |
+| --- | --- | --- | --- | --- | --- |
+| Original bill | Stays on device | Upload and retention vary | Service intake | Patient reads the guide | Assistance screening intake |
+| Billing calculations | Integer minor-unit rules | Generated answers need checking | Advocacy team review | Explains how to check | Assistance eligibility |
+| AI gateway | App Check limited-use tokens | Product-specific | Service intake | Public reference | Screener |
+| Live controls | Remote Config and public Firestore catalog | Product-specific | Service procedures | Published guidance | Hospital policies |
+| Continuity | Optional anonymous checklist | Product-specific history | Case follow-up | Patient-managed | Application support |
+| Timing visibility | Device and cloud path timings | Product-specific | Case turnaround | Public reference | Screener |

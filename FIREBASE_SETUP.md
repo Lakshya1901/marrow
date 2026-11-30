@@ -97,3 +97,25 @@ The **How it works** page always includes the dataset used by the checked-out re
 Use a dedicated project or verify that its existing rules can accommodate this single document before deploying rules. The repository rules allow a direct read of just this document and deny all browser writes. Seed it through the Firebase console with the three string fields from [dataset-release.json](src/data/dataset-release.json). Only publish public release metadata. Bills, statements, claims and users have no Firestore path.
 
 The optional Remote Config boolean `cloud_help_enabled` defaults to true when App Check is configured. Set it to false to disable the two cloud-capable actions. User consent remains required even when the parameter is true.
+
+## Anonymous checklists and public filing links
+
+1. In Firebase Console, open **Build → Authentication → Sign-in method → Anonymous**, enable it, and save. The repository also declares the provider in `firebase.json`, so `firebase deploy --only auth --project marrow-web-1901` can enable it.
+2. In **Build → Firestore Database**, use the existing default database. Deploy `firebase deploy --only firestore:rules --project marrow-web-1901`. These rules expose only named, validated public documents and scope checklists to their anonymous owner.
+3. In the Firestore **Data** tab, optionally create `publicCatalog/verifiedPortals`. Copy the four string fields from [verified-portals.json](src/data/verified-portals.json). Keep `datasetRelease` with the fields from [dataset-release.json](src/data/dataset-release.json). Visitors can check each catalog from **Firebase logic**. A missing or invalid document leaves the bundled reference in place.
+4. Save a fictional checklist from a clean browser, confirm it appears on the homepage, change its status, and delete it. A second independent browser session should see only its own checklists. Signing out of the anonymous account in the runtime panel ends access from that browser.
+
+## Runtime controls
+
+In **Run → Remote Config**, create or confirm these parameters, then publish the template.
+
+| Parameter | Type | Default |
+| --- | --- | --- |
+| `cms_overcharge_multiplier` | Number | `3.0` |
+| `cloud_help_enabled` | Boolean | `true` when App Check is configured |
+| `cloud_model_name` | String | `gemini-3.5-flash-lite` |
+| `site_notice_banner` | String | Empty |
+
+The model allowlist also accepts `gemini-3.8-flash`. The client falls back to `gemini-3.5-flash-lite` for other values. Use **Firebase logic** to inspect activated values and the App Check token status. Verify the production domain is registered with reCAPTCHA Enterprise and confirm an actual online AI request succeeds in a clean browser.
+
+In **Run → Performance**, open **Custom traces** after running the demo, local OCR, and available AI routes. The browser panel shows observations immediately. Firebase aggregation can take longer. The app records the audit, OCR, Nano availability, on-device extraction, hybrid explanation, and online wording durations. It disables automatic network instrumentation and adds no custom bill attributes.

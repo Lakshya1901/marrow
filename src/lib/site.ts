@@ -1,6 +1,7 @@
 export const SITE = {
-  headline: "Make every charge answer for itself.",
-  description: "Challenge questionable medical charges and prepare an insurance claim or appeal. The original bill stays on your device.",
+  headline: "Stop hidden hospital overcharges in seconds.",
+  tagline: "Private by design. Relentless on billing errors.",
+  description: "Compare what the hospital asks for with what insurance says you owe, keep your original bill on your device, and leave with an appeal or dispute packet ready to send.",
   github: "https://github.com/Lakshya1901/marrow",
   youtube: "https://youtube.com",
   contact: "mailto:lakshya.dugar19@gmail.com",

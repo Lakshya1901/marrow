@@ -12,6 +12,10 @@ import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRout
 import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineItem, InferenceRouteSource } from "@/types/marrow";
 import { InsuranceComparison } from "./InsuranceComparison";
 import { InferenceRouteBadge } from "./InferenceRouteBadge";
+import { measure } from "@/lib/firebase/perf";
+import { ruleIds } from "@/lib/firebase/vault";
+import { SaveReviewChecklist } from "./ReviewVault";
+import { SessionTimings } from "./SessionTimings";
 import { PacketExporter } from "./PacketExporter";
 import { RedactionDiffViewer } from "./RedactionDiffViewer";
 
@@ -214,7 +218,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     setFailedTriageReport(null);
     setTriage(null);
     try {
-      const response = await runFeatureBLineTriage(ai, diff.redactedSummary, report, cloudHelp && allowOnline);
+      const response = await measure("marrow_feature_b_hybrid", () => runFeatureBLineTriage(ai, diff.redactedSummary, report, cloudHelp && allowOnline, firebase?.cloudModelName));
       if (response.ok && response.result) setTriage({ report, result: response.result });
       else setFailedTriageReport(report);
     } catch {
@@ -371,7 +375,16 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
       <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
         <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
-        <PacketExporter key={claim.id} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
+        <SaveReviewChecklist app={firebase?.app ?? null} checklist={{
+          title: "Medical bill checklist",
+          currency: /^[A-Z]{3}$/.test(claim.currency) ? claim.currency : "XXX",
+          potentialSavingsMinor: savings != null && savings <= 100_000_000 ? savings : null,
+          countryCode: claim.countryCode,
+          ruleIds: ruleIds.filter((id) => report.flags.some((flag) => flag.ruleId === id)),
+          lineCount: claim.lineItems.length,
+          resolutionStatus: "reviewing",
+        }} />
+        <PacketExporter key={claim.id} cloudModelName={firebase?.cloudModelName} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
         {claim.countryCode === "US" && <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Get help with a hospital bill</summary>
           <p className="mb-2 text-muted">Ask for an itemized bill, compare it with your insurer’s statement and request a written explanation for charges you dispute. If the bill is unaffordable, ask the hospital for its financial assistance policy.</p>
@@ -427,6 +440,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           <div><dt className="font-medium">Price flag threshold</dt><dd className="text-muted">{report.multiplierThreshold}× · {firebase?.remoteConfigLoaded ? "Remote Config" : "Local default"}</dd></div>
           <div><dt className="font-medium">Chrome Gemini Nano</dt><dd className="text-muted">{nano.state}{nano.busy && ` · ${nano.percent}%`}</dd></div>
         </dl>
+        <SessionTimings />
         {(nano.state === "downloadable" || nano.state === "downloading" || nano.busy) &&
           <button type="button" disabled={nano.busy} onClick={prepareReader}
             className="min-h-11 text-sm font-medium underline underline-offset-4 disabled:no-underline">Prepare private device reader (Gemini Nano)</button>}

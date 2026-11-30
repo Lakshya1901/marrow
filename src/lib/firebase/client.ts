@@ -2,7 +2,9 @@
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAI, GoogleAIBackend, type AI } from "firebase/ai";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
+import { enablePerformance } from "./perf";
+import { allowlistedCloudModel, DEFAULT_CLOUD_MODEL } from "./models";
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { fetchAndActivate, getRemoteConfig, getValue } from "firebase/remote-config";
 
 export interface FirebaseClientStatus {
@@ -12,6 +14,9 @@ export interface FirebaseClientStatus {
   appCheckMode: "recaptcha_enterprise" | "localhost_debug" | "unconfigured";
   remoteConfigLoaded: boolean;
   cloudHelpEnabled: boolean;
+  cloudModelName: string;
+  siteNoticeBanner: string;
+  appCheckTokenReady: (() => Promise<boolean>) | null;
   cmsOverchargeMultiplier: number;
   app: FirebaseApp | null;
   ai: AI | null;
@@ -76,6 +81,9 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckMode: "unconfigured",
       remoteConfigLoaded: false,
       cloudHelpEnabled: false,
+      cloudModelName: DEFAULT_CLOUD_MODEL,
+      siteNoticeBanner: "",
+      appCheckTokenReady: null,
       cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
       app: null,
       ai: null,
@@ -87,6 +95,7 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
   try {
     const app = getApps().length > 0 ? getApp() : initializeApp(config);
 
+    let appCheckTokenReady: FirebaseClientStatus["appCheckTokenReady"] = null;
     let appCheckActive = false;
     let appCheckMode: FirebaseClientStatus["appCheckMode"] = "unconfigured";
 
@@ -103,10 +112,11 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       }
 
       if (siteKey) {
-        initializeAppCheck(app, {
+        const appCheck = initializeAppCheck(app, {
           provider: new ReCaptchaEnterpriseProvider(siteKey),
           isTokenAutoRefreshEnabled: true,
         });
+        appCheckTokenReady = () => getToken(appCheck).then((token) => Boolean(token.token), () => false);
         appCheckActive = true;
         if (appCheckMode === "unconfigured") {
           appCheckMode = "recaptcha_enterprise";
@@ -115,11 +125,14 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckBootstrapped = true;
     }
 
+    enablePerformance(app);
     const ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: appCheckActive });
 
     let cmsOverchargeMultiplier = DEFAULT_MULTIPLIER;
     let remoteConfigLoaded = false;
     let cloudHelpEnabled = appCheckActive;
+    let cloudModelName = DEFAULT_CLOUD_MODEL;
+    let siteNoticeBanner = "";
 
     if (typeof window !== "undefined") {
       try {
@@ -127,6 +140,8 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
         rc.defaultConfig = {
           cms_overcharge_multiplier: DEFAULT_MULTIPLIER,
           cloud_help_enabled: true,
+          cloud_model_name: DEFAULT_CLOUD_MODEL,
+          site_notice_banner: "",
         };
         rc.settings.minimumFetchIntervalMillis = 300_000;
         rc.settings.fetchTimeoutMillis = 2_500;
@@ -136,7 +151,9 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
           cmsOverchargeMultiplier = remoteVal;
         }
         cloudHelpEnabled = appCheckActive && getValue(rc, "cloud_help_enabled").asBoolean();
-        remoteConfigLoaded = getValue(rc, "cms_overcharge_multiplier").getSource() === "remote";
+        cloudModelName = allowlistedCloudModel(getValue(rc, "cloud_model_name").asString().trim());
+        siteNoticeBanner = getValue(rc, "site_notice_banner").asString().trim().slice(0, 180);
+        remoteConfigLoaded = Object.keys(rc.defaultConfig).some((key) => getValue(rc, key).getSource() === "remote");
       } catch {
         // Remote Config is optional; preserve safe deterministic default (3.0)
       }
@@ -149,6 +166,9 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckMode,
       remoteConfigLoaded,
       cloudHelpEnabled,
+      cloudModelName,
+      siteNoticeBanner,
+      appCheckTokenReady,
       cmsOverchargeMultiplier,
       app,
       ai,
@@ -165,6 +185,9 @@ async function initializeFirebaseClient(): Promise<FirebaseClientStatus> {
       appCheckMode: "unconfigured",
       remoteConfigLoaded: false,
       cloudHelpEnabled: false,
+      cloudModelName: DEFAULT_CLOUD_MODEL,
+      siteNoticeBanner: "",
+      appCheckTokenReady: null,
       cmsOverchargeMultiplier: DEFAULT_MULTIPLIER,
       app: null,
       ai: null,

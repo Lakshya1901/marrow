@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Download, Mail } from "lucide-react";
 import type { AI } from "firebase/ai";
-import { SITE } from "@/lib/site";
+import { measure } from "@/lib/firebase/perf";
+import { VerifiedPortals } from "./VerifiedPortals";
 import { runFeatureCPolicyCrossCheckAndDraft } from "@/lib/ai/hybrid-router";
 import { buildPacketMarkdown, type PacketKind } from "@/lib/packets/markdown";
 import { buildPacketPdfBytes, triggerFileDownload } from "@/lib/packets/pdf";
@@ -28,7 +29,8 @@ const recipients: Record<PacketKind, string> = {
   state_regulator: "State insurance department",
 };
 
-export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses, cloudPreview }: {
+export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind, opening, policyClauses, cloudPreview, cloudModelName }: {
+  cloudModelName?: string;
   claim: ClaimDocument;
   report: AuditReport;
   ai: AI | null;
@@ -89,7 +91,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
     setBusy(true);
     setDraftStatus("Preparing a suggestion…");
     try {
-      const result = await runFeatureCPolicyCrossCheckAndDraft(ai, redactClaimDocument(claim).redactedSummary, report, policyClauses);
+      const result = await measure("marrow_feature_c_cloud", () => runFeatureCPolicyCrossCheckAndDraft(ai, redactClaimDocument(claim).redactedSummary, report, policyClauses, cloudModelName));
       if (token !== draftRequest.current) return;
       setDraft(result.ok && result.result ? result.result : null);
       setDraftStatus(result.ok ? "" : "Online suggestions are unavailable. Your letter is ready to download.");
@@ -191,7 +193,7 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
           <label className="flex w-fit items-start gap-2"><input type="checkbox" checked={filed} onChange={(event) => setFiled(event.target.checked)} className="mt-1 accent-action" /> I submitted it in my insurer’s portal.</label>
           {filed && <p role="status" className="text-muted">Marked as submitted for this session. Check your insurer’s confirmation for the official status.</p>}
         </div>}
-        {report.countryCode === "US" && !isNewClaim && <a href={SITE.appeals} target="_blank" rel="noreferrer" className="text-action underline">HealthCare.gov guide to appeals</a>}
+        {report.countryCode === "US" && !isNewClaim && <VerifiedPortals compact />}
       </section>}
       {isComplaint && <p className="text-xs text-muted">Open your state’s complaint form and attach the PDF when requested.</p>}
       <details className="text-sm">
