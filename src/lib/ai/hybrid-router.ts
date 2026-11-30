@@ -15,6 +15,13 @@ import {
   validateSerializedOutboundPayload,
 } from "@/lib/privacy/redactor";
 import { parseJsonToClaimDocument } from "@/lib/parsers/text-json";
+import {
+  explanationCloudSchema,
+  explanationJsonSchema,
+  parseExplanation,
+  type ParsedExplanation,
+} from "./explanations";
+import { recordRoute, startRouteClock, utf8Bytes, type RequestedMode } from "./route-log";
 import type {
   AiDraftResult,
   AiTriageResult,
@@ -208,6 +215,10 @@ export async function runFeatureAOnDeviceExtraction(
   const hasImages = Boolean(input.inlineImages?.length);
   const nanoState = await checkOnDeviceNanoAvailability(hasImages);
   if (nanoState !== "available") {
+    recordRoute({
+      step: "read_bill", requestedMode: "ONLY_ON_DEVICE", reportedSource: "unknown", model: "gemini-nano",
+      durationMs: 1, status: "error", note: `Gemini Nano is ${nanoState}.`,
+    });
     return {
       ok: false,
       inferenceSource: "unknown",
@@ -249,6 +260,7 @@ export async function runFeatureAOnDeviceExtraction(
     "Transcribe only facts shown on the bill. Use the stated three-letter currency and leave an unknown date or currency blank. Never infer country from a patient address or a currency symbol. Represent amounts in integer minor units. Only extract patient responsibility and insurance payments from explicitly labeled amounts and use null when missing. Never derive an insurer payment by subtraction. For OCR input, preserve the text’s amounts and leave unclear values unknown.",
   ].join("\n");
 
+  const elapsed = startRouteClock();
   try {
     const mergedLines: Record<string, unknown>[] = [];
     let baseDoc: Record<string, unknown> | null = null;
@@ -298,6 +310,10 @@ export async function runFeatureAOnDeviceExtraction(
     }
 
     if (!baseDoc || mergedLines.length === 0) {
+      recordRoute({
+        step: "read_bill", requestedMode: "ONLY_ON_DEVICE", reportedSource: observedSource, model: "gemini-nano",
+        durationMs: elapsed(), status: "error", note: "No charges were found.",
+      });
       return {
         ok: false,
         inferenceSource: "unknown",
@@ -317,6 +333,10 @@ export async function runFeatureAOnDeviceExtraction(
 
     // Immediate PII scrub before display or downstream Feature B/C dispatch
     const redactionDiff = redactClaimDocument(claim);
+    recordRoute({
+      step: "read_bill", requestedMode: "ONLY_ON_DEVICE", reportedSource: observedSource, model: "gemini-nano",
+      durationMs: elapsed(), status: "ok",
+    });
 
     return {
       ok: true,
@@ -327,6 +347,10 @@ export async function runFeatureAOnDeviceExtraction(
     };
   } catch (err) {
     // REQ-05.3: NEVER catch and silently fall back to cloud!
+    recordRoute({
+      step: "read_bill", requestedMode: "ONLY_ON_DEVICE", reportedSource: "unknown", model: "gemini-nano",
+      durationMs: elapsed(), status: "error", note: "The on-device reader failed. Nothing was sent.",
+    });
     return {
       ok: false,
       inferenceSource: "unknown",
@@ -335,16 +359,18 @@ export async function runFeatureAOnDeviceExtraction(
   }
 }
 
+function lineNumberFor(summary: RedactedClaimSummary, index: number): number {
+  const number = summary.lineItems[index].lineNumber;
+  return Number.isSafeInteger(number) && number > 0 ? number : index + 1;
+}
+
 export function buildSanitizedCloudPayload(
   summary: RedactedClaimSummary,
   report: AuditReport,
   options?: { policyClauses?: string[] },
 ): string {
   const safeAmount = (amount: number) => Number.isSafeInteger(amount) ? amount : null;
-  const numberFor = (index: number) => {
-    const number = summary.lineItems[index].lineNumber;
-    return Number.isSafeInteger(number) && number > 0 ? number : index + 1;
-  };
+  const numberFor = (index: number) => lineNumberFor(summary, index);
   return JSON.stringify({
     country: summary.countryCode && /^[A-Z]{2}$/.test(summary.countryCode) ? summary.countryCode : null,
     currency: /^[A-Z]{3}$/.test(summary.currency) ? summary.currency : null,
@@ -379,15 +405,44 @@ function explainFailure(error: unknown): "access" | "quota" | "model" | "local" 
   return "other";
 }
 
+/** Reads a reply from the model, streaming it when the SDK allows and falling back to one request. */
+async function generateReply(
+  model: ReturnType<typeof getGenerativeModel>,
+  prompt: string,
+  onText?: (text: string) => void,
+): Promise<{ text: string; source: InferenceRouteSource }> {
+  try {
+    const streamed = await model.generateContentStream(prompt);
+    let text = "";
+    for await (const chunk of streamed.stream) {
+      text += chunk.text();
+      onText?.(text);
+    }
+    const final = await streamed.response;
+    return { text: text || final.text(), source: mapSdkInferenceSource(final.inferenceSource) };
+  } catch {
+    const response = await model.generateContent(prompt);
+    return { text: response.response.text(), source: mapSdkInferenceSource(response.response.inferenceSource) };
+  }
+}
+
 export async function runFeatureBLineTriage(
   ai: AI | null,
   redactedSummary: RedactedClaimSummary,
   report: AuditReport,
   allowCloud: boolean,
   cloudModelName: string = DEFAULT_CLOUD_MODEL,
+  options: { onProgress?: (streamedText: string) => void } = {},
 ): Promise<{ ok: boolean; result?: AiTriageResult; errorMessage?: string; failure?: ReturnType<typeof explainFailure> }> {
+  const blocked = (note: string) => {
+    recordRoute({
+      step: "explain_findings", requestedMode: allowCloud ? "PREFER_ON_DEVICE" : "ONLY_ON_DEVICE", reportedSource: "unknown",
+      model: "", durationMs: 1, status: "blocked", note,
+    });
+  };
   const validation = validatePreCloudRouteBPayload(redactedSummary);
   if (!validation.valid) {
+    blocked(validation.errors.join("; "));
     return {
       ok: false,
       errorMessage: `Pre-cloud privacy guard blocked Feature B: ${validation.errors.join("; ")}`,
@@ -404,24 +459,41 @@ export async function runFeatureBLineTriage(
   const promptPayload = buildSanitizedCloudPayload(redactedSummary, report);
 
   const outbound = validateSerializedOutboundPayload(promptPayload);
-  if (!outbound.valid) return { ok: false, errorMessage: outbound.errors.join(" ") };
+  if (!outbound.valid) {
+    blocked(outbound.errors.join(" "));
+    return { ok: false, errorMessage: outbound.errors.join(" ") };
+  }
 
+  const flagged = new Set(report.flags.flatMap((flag) => flag.affectedLineIds));
+  const flaggedLines = new Map(redactedSummary.lineItems.flatMap((line, index) =>
+    flagged.has(line.id) ? [[lineNumberFor(redactedSummary, index), line] as const] : []));
   const cloud = {
     model: allowlistedCloudModel(cloudModelName),
-    generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: "application/json",
+      responseSchema: explanationCloudSchema(),
+    },
   };
   const prompt = [
-    "Explain the pre-computed billing findings in plain English. Do not invent charges or state amounts, dates, names or identifiable details.",
-    'Return JSON with a nonempty "summary" string.',
+    "Explain the pre-computed billing findings in plain English for a patient. Do not invent charges or state amounts, dates, names or identifiable details.",
+    'Return JSON: {"summary": string, "items": [{"line": number, "plainEnglish": string, "whatToAsk": string}]}.',
+    'Add one item for each flagged line number in the findings. "plainEnglish" says in one or two sentences why the line was flagged. "whatToAsk" is one question to ask the billing office or insurer. Use only line numbers from the payload.',
     `REDACTED AUDIT PAYLOAD:\n${promptPayload}`,
   ].join("\n");
+  const promptBytes = utf8Bytes(prompt);
 
   let lastError: unknown;
   const modes = allowCloud
     ? [InferenceMode.PREFER_ON_DEVICE, InferenceMode.ONLY_IN_CLOUD] as const
     : [InferenceMode.ONLY_ON_DEVICE] as const;
   for (const mode of modes) {
+    const requestedMode: RequestedMode = mode === InferenceMode.ONLY_IN_CLOUD ? "ONLY_IN_CLOUD"
+      : mode === InferenceMode.PREFER_ON_DEVICE ? "PREFER_ON_DEVICE" : "ONLY_ON_DEVICE";
+    const elapsed = startRouteClock();
     let source: InferenceRouteSource = "unknown";
+    // Only count bytes when the request is known to have gone to the cloud.
+    const sentBytes = () => mode === InferenceMode.ONLY_IN_CLOUD || source === "in_cloud" ? promptBytes : 0;
     try {
       const model = mode !== InferenceMode.ONLY_IN_CLOUD
         ? getGenerativeModel(ai, {
@@ -432,25 +504,45 @@ export async function runFeatureBLineTriage(
               expectedInputs: [{ type: "text", languages: ["en"] }],
               expectedOutputs: [{ type: "text", languages: ["en"] }],
             },
-            promptOptions: { responseConstraint: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] } },
+            promptOptions: { responseConstraint: explanationJsonSchema },
           },
         })
         : getGenerativeModel(ai, { mode, inCloudParams: cloud });
-      const response = await model.generateContent(prompt);
-      source = mapSdkInferenceSource(response.response.inferenceSource);
-      const { summary } = parseModelObject(response.response.text());
-      if (typeof summary !== "string" || !summary.trim()) throw new Error("The explanation was empty.");
+      const reply = await generateReply(model, prompt, options.onProgress);
+      source = reply.source;
+      const parsed: ParsedExplanation = parseExplanation(parseModelObject(reply.text), new Set(flaggedLines.keys()));
+      const modelUsed = source === "on_device" ? "gemini-nano" : cloud.model;
+      const fellBack = mode === InferenceMode.PREFER_ON_DEVICE && source === "in_cloud";
+      recordRoute({
+        step: "explain_findings", requestedMode, reportedSource: source, model: modelUsed, bytesSent: sentBytes(),
+        durationMs: elapsed(), status: fellBack ? "fallback" : "ok",
+        ...(fellBack ? { note: "Gemini Nano could not answer, so the cloud model did." } : {}),
+      });
       return {
         ok: true,
         result: {
-          summary,
-          items: [],
+          summary: parsed.summary,
+          items: parsed.items.map((item) => {
+            const line = flaggedLines.get(item.line)!;
+            return {
+              lineId: line.id,
+              cptCode: line.cptCode,
+              plainEnglishExplanation: item.plainEnglish,
+              nextStepQuestion: item.whatToAsk,
+            };
+          }),
           inferenceSource: source,
-          modelUsed: source === "on_device" ? "gemini-nano" : cloud.model,
+          modelUsed,
         },
       };
     } catch (error) {
       lastError = error;
+      const final = mode === modes[modes.length - 1] || source === "in_cloud";
+      recordRoute({
+        step: "explain_findings", requestedMode, reportedSource: source, model: source === "on_device" ? "gemini-nano" : cloud.model,
+        bytesSent: sentBytes(), durationMs: elapsed(), status: final ? "error" : "fallback",
+        note: final ? "No explanation was produced." : "The reply could not be used. Trying the cloud model.",
+      });
       if (source === "in_cloud") break;
     }
   }
@@ -473,7 +565,13 @@ export async function runFeatureCPolicyCrossCheckAndDraft(
   cloudModelName: string = DEFAULT_CLOUD_MODEL,
 ): Promise<{ ok: boolean; result?: AiDraftResult; errorMessage?: string }> {
   const payloadCheck = validatePreCloudRouteBPayload(redactedSummary);
+  const blocked = (note: string) => {
+    recordRoute({
+      step: "draft_letter", requestedMode: "ONLY_IN_CLOUD", reportedSource: "unknown", model: "", durationMs: 1, status: "blocked", note,
+    });
+  };
   if (!payloadCheck.valid) {
+    blocked(payloadCheck.errors.join("; "));
     return {
       ok: false,
       errorMessage: `Pre-cloud guard blocked Feature C: ${payloadCheck.errors.join("; ")}`,
@@ -489,6 +587,7 @@ export async function runFeatureCPolicyCrossCheckAndDraft(
   }
 
   if (policyClauses.some((clause) => !validatePolicyClauseForCloud(clause).valid)) {
+    blocked("Coverage terms contain restricted text.");
     return { ok: false, errorMessage: "Coverage terms contain restricted text." };
   }
   const promptPayload = buildSanitizedCloudPayload(redactedSummary, report, { policyClauses });
@@ -514,10 +613,25 @@ export async function runFeatureCPolicyCrossCheckAndDraft(
     ].join("\n");
 
     const outbound = validateSerializedOutboundPayload(promptPayload);
-    if (!outbound.valid) return { ok: false, errorMessage: outbound.errors.join(" ") };
-    const response = await model.generateContent(prompt);
+    if (!outbound.valid) {
+      blocked(outbound.errors.join(" "));
+      return { ok: false, errorMessage: outbound.errors.join(" ") };
+    }
+    const elapsed = startRouteClock();
+    const bytesSent = utf8Bytes(prompt);
+    const response = await model.generateContent(prompt).catch((error: unknown) => {
+      recordRoute({
+        step: "draft_letter", requestedMode: "ONLY_IN_CLOUD", reportedSource: "unknown", model: modelName, bytesSent,
+        durationMs: elapsed(), status: "error", note: "The cloud request failed.",
+      });
+      throw error;
+    });
     const parsed = JSON.parse(response.response.text()) as Partial<AiDraftResult>;
     const source = mapSdkInferenceSource(response.response.inferenceSource);
+    recordRoute({
+      step: "draft_letter", requestedMode: "ONLY_IN_CLOUD", reportedSource: source, model: modelName, bytesSent,
+      durationMs: elapsed(), status: "ok",
+    });
 
     return {
       ok: true,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { FirebaseClientStatus } from "@/lib/firebase/client";
 import { duplicateChargeKey, patientChargesToReview } from "@/lib/audit/engine";
 import { formatBillAmount as money, getInsurancePaid, type InsuranceStatement } from "@/lib/bill-totals";
@@ -8,6 +8,9 @@ import { SITE } from "@/lib/site";
 import sampleEob from "@/data/fixtures/duplicate-mri-eob.json";
 import samplePolicies from "@/data/sample-policies.json";
 import { buildSanitizedCloudPayload, runFeatureBLineTriage, type NanoAvailabilityState } from "@/lib/ai/hybrid-router";
+import { partialSummary } from "@/lib/ai/explanations";
+import { cloudConsent, decideAutoRun, explainAction, type ExplainContext } from "@/lib/ai/explain-plan";
+import { readRouteLog, readServerRouteLog, recordRulesRead, resetRouteLog, subscribeToRouteLog } from "@/lib/ai/route-log";
 import { redactClaimDocument, validatePolicyClauseForCloud, validatePreCloudRouteBPayload, validateSerializedOutboundPayload } from "@/lib/privacy/redactor";
 import type { AiTriageResult, AuditFlag, AuditReport, ClaimDocument, ClaimLineItem, InferenceRouteSource } from "@/types/marrow";
 import { InsuranceComparison } from "./InsuranceComparison";
@@ -17,6 +20,8 @@ import { ruleIds, saveReview, updateSavedReview, type SavedReview } from "@/lib/
 import { SaveReviewChecklist } from "./ReviewVault";
 import { SessionTimings } from "./SessionTimings";
 import { PacketExporter } from "./PacketExporter";
+import { PrivacyRouter } from "./PrivacyRouter";
+import { ReviewSteps, StepSection } from "./ReviewSteps";
 import { RedactionDiffViewer } from "./RedactionDiffViewer";
 
 const flagText: Record<AuditFlag["ruleId"], { title: string; question: string }> = {
@@ -116,8 +121,12 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 }) {
   const ai = firebase?.ai ?? null;
   const cloudHelp = firebase?.cloudHelpEnabled === true;
-  const [allowOnline, setAllowOnline] = useState(false);
-  const isStatementExample = claim.format === "sample" && claim.id === sampleEob.forBill;
+  const [consentChoice, setConsentChoice] = useState<boolean | null>(null);
+  const [streamed, setStreamed] = useState("");
+  const autoRanFor = useRef<AuditReport | null>(null);
+  const routes = useSyncExternalStore(subscribeToRouteLog, readRouteLog, readServerRouteLog);
+  const isSample = claim.format === "sample";
+  const isStatementExample = isSample && claim.id === sampleEob.forBill;
   const [statement, setStatement] = useState<InsuranceStatement>(() => isStatementExample
     ? sampleEob
     : uploadedStatement ?? { patientShareMinor: null, paidMinor: null, confirmed: false });
@@ -138,7 +147,20 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const draftingSummary = buildSanitizedCloudPayload(diff.redactedSummary, report, { policyClauses });
   const safeSummary = validatePreCloudRouteBPayload(diff.redactedSummary).valid && validateSerializedOutboundPayload(onlineSummary).valid;
   const safeDraft = safeSummary && validateSerializedOutboundPayload(draftingSummary).valid;
+  const explainContext: ExplainContext = {
+    isSample, nanoState: nano.state, cloudHelpEnabled: cloudHelp, summaryIsSafe: safeSummary,
+    hasAi: ai !== null, hasFindings: report.flags.length > 0, consentChoice,
+  };
+  const allowCloud = cloudConsent(explainContext);
+  const action = explainAction(explainContext);
+  const autoRun = decideAutoRun(explainContext);
   const [copied, setCopied] = useState("");
+  const readByNano = source === "on_device";
+  const readsWithOcr = claim.extractionMethod === "local_ocr";
+  useEffect(() => {
+    resetRouteLog({ keepReadBill: readByNano });
+    if (!readByNano) recordRulesRead(readsWithOcr ? "Scanned text read with on-device OCR." : undefined);
+  }, [claim.id, readByNano, readsWithOcr]);
   const [savedChecklistId, setSavedChecklistId] = useState<string | null>(null);
   const ranked = [...report.flags].sort((a, b) =>
     Number(b.evidenceStatus === "confirmed_evidence") - Number(a.evidenceStatus === "confirmed_evidence") ||
@@ -156,7 +178,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const recipient = denial ? "your insurer" : "the billing office";
   const finding = lead ? flagText[lead.ruleId] : null;
   const date = duplicate ? serviceDate(duplicate.serviceDate) : "";
-  const isCombinedExample = claim.format === "sample" && claim.id === "sample-combined-review";
+  const isCombinedExample = isSample && claim.id === "sample-combined-review";
   const overview = isCombinedExample
     ? "In this fictional example, Casey receives one hospital statement for three visits. A knee MRI appears twice, two blood tests may already be included in a panel, and insurance denied a brain MRI."
     : isStatementExample
@@ -245,12 +267,16 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
     await updateSavedReview(firebase.app, id, "appeal_sent");
   }
 
-  async function explain() {
+  async function explain(cloudAllowed: boolean) {
     setExplaining(true);
     setFailedTriage(null);
     setTriage(null);
+    setStreamed("");
     try {
-      const response = await measure("marrow_feature_b_hybrid", () => runFeatureBLineTriage(ai, diff.redactedSummary, report, cloudHelp && allowOnline, firebase?.cloudModelName));
+      const response = await measure("marrow_feature_b_hybrid", () => runFeatureBLineTriage(
+        ai, diff.redactedSummary, report, cloudAllowed, firebase?.cloudModelName,
+        { onProgress: (text) => setStreamed(partialSummary(text)) },
+      ));
       if (response.ok && response.result) setTriage({ report, result: response.result });
       else setFailedTriage({ report, message: {
         access: "Firebase could not authorize this AI request.",
@@ -263,8 +289,17 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
       setFailedTriage({ report });
     } finally {
       setExplaining(false);
+      setStreamed("");
     }
   }
+
+  const latestExplain = useRef(explain);
+  useEffect(() => { latestExplain.current = explain; });
+  useEffect(() => {
+    if (autoRun === "none" || autoRanFor.current === report) return;
+    autoRanFor.current = report;
+    void latestExplain.current(autoRun === "cloud");
+  }, [autoRun, report]);
 
   async function copyQuestion() {
     try {
@@ -277,10 +312,23 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
   const visibleTriage = triage?.report === report ? triage?.result : null;
   const processingSource = visibleTriage?.inferenceSource ?? source ?? "deterministic";
+  const triageModel = visibleTriage?.modelUsed === "gemini-nano" ? "Gemini Nano" : visibleTriage?.modelUsed;
+  const flaggedLines = claim.lineItems.filter((line) => flaggedLineIds.has(line.id));
+  const draftsOnline = cloudHelp && safeDraft && ai !== null;
+  const explainPending = report.flags.length === 0 ? "No findings to explain."
+    : explaining ? "Running now."
+      : {
+        checking: "Checking whether Gemini Nano can run here.",
+        run_on_device: "Runs on this device with Gemini Nano. Nothing is sent.",
+        download_model: "Waits for the private model to download. Then it runs on this device.",
+        run_hybrid: "Tries this device first, then the cloud with personal details removed.",
+        unsupported: "Needs Gemini Nano on this device, or your permission to use the cloud.",
+      }[action.kind];
+
   return (
     <section aria-label="Bill review">
       <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
-        <span>{claim.format === "sample" ? "Example bill" : "Your bill review"}</span>
+        <span>{isSample ? "Example bill" : "Your bill review"}</span>
         {source && <InferenceRouteBadge source={source} />}
       </div>
       <h1 tabIndex={-1} ref={headingRef} className="marrow-heading max-w-[24ch] text-balance text-4xl leading-[1.08] sm:text-[3.5rem]">
@@ -292,116 +340,187 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         {claim.lineItems.some((line) => !line.cptCode || !line.serviceDate) && " Some checks require a service code and date."}
       </p>}
       {claim.extractionIncomplete?.isIncomplete && <p className="mt-3 text-sm leading-relaxed text-muted">We could only read part of this bill. The findings cover the charges we could read.</p>}
+      <ReviewSteps />
 
-      {claim.format !== "edi_835" && <InsuranceComparison currency={claim.currency} hospitalShare={patientShare} hospitalShareFromBill={claim.patientResponsibilityMinor ?? null} statement={statement}
-        onChange={(next, hospitalShare) => { setStatement(next); setEnteredHospitalShare(hospitalShare); }} />}
+      <StepSection id="step-findings" title="Findings" intro="What the billing rules found, and where each step of the review ran.">
+        {claim.format !== "edi_835" && <InsuranceComparison currency={claim.currency} hospitalShare={patientShare} hospitalShareFromBill={claim.patientResponsibilityMinor ?? null} statement={statement}
+          onChange={(next, hospitalShare) => { setStatement(next); setEnteredHospitalShare(hospitalShare); }} />}
 
-      {claim.lineItems.some((line) => line.carcCodes.includes("PR-242")) && <p className="mb-4 text-sm leading-relaxed text-muted">
-        The insurer used code PR-242. Ask the insurer to verify the provider’s network status and explain the amount assigned to you.
-      </p>}
-      <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
-        <figcaption>
-          <p id="bill-visual" className="text-sm font-semibold">Potential savings</p>
-          {billedReviewTotal > 0 && <p className="mt-2 text-sm text-muted">Billed charges to review</p>}
-          <p id="potential-savings" className={`marrow-amount mt-1 ${savings == null && billedReviewTotal === 0 ? "text-3xl sm:text-4xl" : "text-5xl sm:text-6xl"}`}>
-            {savings == null && billedReviewTotal === 0 ? "Estimate unavailable" : money(savings ?? billedReviewTotal, claim.currency)}
-          </p>
-          <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
-            {savings == null
-              ? billedReviewTotal > 0
-                ? "Your insurer’s line-by-line amounts are needed to estimate how much you personally could save."
-                : "The available bill details don’t support a savings estimate yet. You can still review the charges below."
-              : showDuplicateOnly
-                ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
-                : isCombinedExample
-                  ? "This is the most Casey could save if all four listed charges are corrected. The brain MRI makes up most of the estimate and depends on the insurer’s appeal decision."
-                  : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
-          </p>
-        </figcaption>
-        <div className="mt-5 border-t border-rule pt-4">
-          <p className="text-sm font-medium">
-            {savingsPercent != null && patientShare != null
-              ? <><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</>
-              : "Savings percentage unavailable"}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}`
-              : showAllocation ? "This bar covers the share listed on the bill."
-              : useChargeCount ? `Lines reviewed · ${chartTotal}`
-              : `Charges shown in this bar · ${money(chartTotal, claim.currency)}`}
-          </p>
-          {chartTotal > 0 && <>
-            <div className="my-3 flex h-5 overflow-hidden rounded-sm" aria-hidden="true">
-              {chartSegments.map(({ label, amount, color }) => <span key={label} className={color} style={{ width: `${amount / chartTotal * 100}%` }} />)}
-            </div>
-            <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
-              {chartSegments.map(({ label, amount, color }) => <li key={label} className="flex items-baseline gap-2">
-                <span className={`size-2.5 shrink-0 ${color}`} aria-hidden="true" />
-                <span>{label} · <strong className="font-medium tabular-nums text-ink">{!showAllocation && useChargeCount ? amount : money(amount, claim.currency)}</strong></span>
+        {claim.lineItems.some((line) => line.carcCodes.includes("PR-242")) && <p className="mb-4 text-sm leading-relaxed text-muted">
+          The insurer used code PR-242. Ask the insurer to verify the provider’s network status and explain the amount assigned to you.
+        </p>}
+        <figure className="mt-6 bg-sheet p-5 sm:p-7" aria-labelledby="bill-visual">
+          <figcaption>
+            <p id="bill-visual" className="text-sm font-semibold">Potential savings</p>
+            {billedReviewTotal > 0 && <p className="mt-2 text-sm text-muted">Billed charges to review</p>}
+            <p id="potential-savings" className={`marrow-amount mt-1 ${savings == null && billedReviewTotal === 0 ? "text-3xl sm:text-4xl" : "text-5xl sm:text-6xl"}`}>
+              {savings == null && billedReviewTotal === 0 ? "Estimate unavailable" : money(savings ?? billedReviewTotal, claim.currency)}
+            </p>
+            <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted">
+              {savings == null
+                ? billedReviewTotal > 0
+                  ? "Your insurer’s line-by-line amounts are needed to estimate how much you personally could save."
+                  : "The available bill details don’t support a savings estimate yet. You can still review the charges below."
+                : showDuplicateOnly
+                  ? "This is your share of the possible duplicate. You could avoid it if the billing office confirms and removes the charge."
+                  : isCombinedExample
+                    ? "This is the most Casey could save if all four listed charges are corrected. The brain MRI makes up most of the estimate and depends on the insurer’s appeal decision."
+                    : "You could save up to this amount if your doctor’s office, hospital, or insurer confirms and corrects the flagged charges."}
+            </p>
+          </figcaption>
+          <div className="mt-5 border-t border-rule pt-4">
+            <p className="text-sm font-medium">
+              {savingsPercent != null && patientShare != null
+                ? <><strong>{savingsPercent.toFixed(1)}%</strong> potential savings on your {money(patientShare, claim.currency)} share</>
+                : "Savings percentage unavailable"}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {showFullBill ? `Full bill before insurance and adjustments · ${money(fullBill, claim.currency)}`
+                : showAllocation ? "This bar covers the share listed on the bill."
+                : useChargeCount ? `Lines reviewed · ${chartTotal}`
+                : `Charges shown in this bar · ${money(chartTotal, claim.currency)}`}
+            </p>
+            {chartTotal > 0 && <>
+              <div className="my-3 flex h-5 overflow-hidden rounded-sm" aria-hidden="true">
+                {chartSegments.map(({ label, amount, color }) => <span key={label} className={color} style={{ width: `${amount / chartTotal * 100}%` }} />)}
+              </div>
+              <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
+                {chartSegments.map(({ label, amount, color }) => <li key={label} className="flex items-baseline gap-2">
+                  <span className={`size-2.5 shrink-0 ${color}`} aria-hidden="true" />
+                  <span>{label} · <strong className="font-medium tabular-nums text-ink">{!showAllocation && useChargeCount ? amount : money(amount, claim.currency)}</strong></span>
+                </li>)}
+              </ul>
+            </>}
+          </div>
+          <details open={isCombinedExample || undefined} className="mt-4 text-sm">
+            <summary className="cursor-pointer font-medium">See the charges included</summary>
+            {savings != null && chargesToReview ? <ul className="mt-2 space-y-1">
+              {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
+                <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
               </li>)}
-            </ul>
-          </>}
-        </div>
-        <details open={isCombinedExample || undefined} className="mt-4 text-sm">
-          <summary className="cursor-pointer font-medium">See the charges included</summary>
-          {savings != null && chargesToReview ? <ul className="mt-2 space-y-1">
-            {chargesToReview.amounts.map(({ line, amount }) => <li key={line.id} className="flex justify-between gap-3">
-              <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(amount, claim.currency)}</span>
-            </li>)}
-          </ul> : billedReviewTotal > 0 ? <ul className="mt-2 space-y-1">
-            {billedReviewLines.map((line) => <li key={line.lineId} className="flex justify-between gap-3">
-              <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(line.reviewableDiscrepancyMinor, claim.currency)}</span>
-            </li>)}
-          </ul> : <p className="mt-2 text-muted">
-            See the itemized chart below for the billed charges. Any amounts flagged for review are billed amounts.
-          </p>}
-          {isCombinedExample && <div className="mt-3 space-y-2 leading-relaxed text-muted">
-            <p>Ask the billing office to verify the repeat scan and explain whether the calcium and potassium tests were billed separately for a reason.</p>
-            <p>Ask the insurer for the reason it denied the brain MRI. Check the denial against the actual policy and the clinician’s records before appealing.</p>
-            <p>The emergency room charge is worth asking about separately. A published benchmark can help frame that question. The estimate excludes the emergency room charge.</p>
+            </ul> : billedReviewTotal > 0 ? <ul className="mt-2 space-y-1">
+              {billedReviewLines.map((line) => <li key={line.lineId} className="flex justify-between gap-3">
+                <span>Line {line.lineNumber} · {line.description}</span><span className="shrink-0 tabular-nums">{money(line.reviewableDiscrepancyMinor, claim.currency)}</span>
+              </li>)}
+            </ul> : <p className="mt-2 text-muted">
+              See the itemized chart below for the billed charges. Any amounts flagged for review are billed amounts.
+            </p>}
+            {isCombinedExample && <div className="mt-3 space-y-2 leading-relaxed text-muted">
+              <p>Ask the billing office to verify the repeat scan and explain whether the calcium and potassium tests were billed separately for a reason.</p>
+              <p>Ask the insurer for the reason it denied the brain MRI. Check the denial against the actual policy and the clinician’s records before appealing.</p>
+              <p>The emergency room charge is worth asking about separately. A published benchmark can help frame that question. The estimate excludes the emergency room charge.</p>
+            </div>}
+          </details>
+        </figure>
+
+        <PrivacyRouter entries={routes} pending={{
+          read_bill: "Runs on this device with the billing rules.",
+          explain_findings: explainPending,
+          draft_letter: draftsOnline
+            ? "Runs in the cloud only when you ask for wording. Only billing codes are sent."
+            : "Cloud wording is off here. Your letter is built on this device.",
+        }} />
+
+        <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
+          <div>
+            <dt className="text-sm text-muted">{claim.extractionIncomplete?.isIncomplete ? "Charges we could read" : "Full bill before insurance and adjustments"}</dt>
+            <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(report.totalBilledMinor, claim.currency)}</dd>
+          </div>
+          {claim.patientResponsibilityMinor != null && <div>
+            <dt className="text-sm text-muted">Your share listed on the statement</dt>
+            <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(claim.patientResponsibilityMinor, claim.currency)}</dd>
           </div>}
-        </details>
-      </figure>
+        </dl>
 
-      <dl className="my-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-rule pt-4">
-        <div>
-          <dt className="text-sm text-muted">{claim.extractionIncomplete?.isIncomplete ? "Charges we could read" : "Full bill before insurance and adjustments"}</dt>
-          <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(report.totalBilledMinor, claim.currency)}</dd>
-        </div>
-        {claim.patientResponsibilityMinor != null && <div>
-          <dt className="text-sm text-muted">Your share listed on the statement</dt>
-          <dd className="mt-0.5 text-xl font-medium tabular-nums">{money(claim.patientResponsibilityMinor, claim.currency)}</dd>
-        </div>}
-      </dl>
-
-      <div className={evidence.length ? "grid items-start gap-7 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "max-w-xl"}>
         {evidence.length > 0 && (
-          <section aria-labelledby="review-charges">
-            <h2 id="review-charges" className="mb-2 text-lg font-medium">{duplicate ? "The matching charges" : "Charges to ask about"}</h2>
+          <section aria-labelledby="review-charges" className="max-w-2xl">
+            <h3 id="review-charges" className="mb-2 text-lg font-medium">{duplicate ? "The matching charges" : "Charges to ask about"}</h3>
             {isCombinedExample && duplicate && <p className="mb-2 text-sm text-muted">Both charges list {date} as the date of care.</p>}
             <ChargeTable lines={evidence} currency={claim.currency} flaggedIds={duplicate ? lead?.affectedLineIds : undefined} />
           </section>
         )}
-        <section className="bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
-          <h2 id="review-action" className="text-base font-semibold">What to ask {recipient}</h2>
-          <p className="mt-3 leading-relaxed">{question}</p>
-          {report.flags.length > 0 && <details className="mt-3 text-sm">
-            <summary className="cursor-pointer py-2 font-medium text-action">Explain with Firebase AI</summary>
-            {cloudHelp && <label className="my-2 flex items-start gap-2">
-              <input type="checkbox" checked={allowOnline} onChange={(event) => setAllowOnline(event.target.checked)} className="mt-1 accent-action" />
-              Allow online fallback using the reviewed billing summary
-            </label>}
-            {cloudHelp && <details className="my-2">
-              <summary className="cursor-pointer py-1 text-action">Preview what Firebase may receive</summary>
-              {safeSummary ? <pre className="max-h-52 overflow-auto bg-paper p-3 text-xs">{onlineSummary}</pre> : <p className="text-muted">The privacy check blocked this summary.</p>}
-            </details>}
-            <button type="button" onClick={() => void explain()} disabled={!ai || !safeSummary || explaining}
-              className="min-h-11 font-medium text-action underline underline-offset-4 disabled:text-muted">{explaining ? "Explaining…" : cloudHelp && allowOnline ? "Explain with hybrid AI" : "Explain on this device"}</button>
-            <p className="text-xs text-muted">Gemini Nano can explain findings on supported Chrome desktop devices.</p>
+        {findingGroups.length > 0 && <section aria-labelledby="other-checks" className="mt-6 max-w-2xl">
+          <h3 id="other-checks" className="text-lg font-medium">Other things to check ({findingGroups.length})</h3>
+          <ul className="mt-1 divide-y divide-rule text-sm">{findingGroups.map((ruleId) => {
+            const lineNumbers = claim.lineItems
+              .filter((line) => remainingFindings.some((flag) => flag.ruleId === ruleId && flag.affectedLineIds.includes(line.id)))
+              .map((line) => line.lineNumber);
+            return <li key={ruleId} className="py-3">
+              <strong className="font-medium">{flagText[ruleId].title}</strong>
+              {lineNumbers.length > 0 && <span className="ml-2 text-muted">{lineNumbers.length === 1 ? "Line" : "Lines"} {lineNumbers.join(", ")}</span>}
+              <p className="mt-1 text-muted">{flagText[ruleId].question}</p>
+            </li>;
+          })}</ul>
+        </section>}
+        <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />
+      </StepSection>
+
+      <StepSection id="step-understand" title="Understand" intro="Plain-English notes on each flagged charge, and what to ask about it.">
+        {report.flags.length > 0 && <div className="mt-5 max-w-2xl space-y-3 text-sm">
+          {cloudHelp && <label className="flex items-start gap-2">
+            <input type="checkbox" checked={allowCloud} onChange={(event) => setConsentChoice(event.target.checked)} className="mt-1 accent-action" />
+            <span>
+              Allow cloud fallback
+              <span className="block text-muted">
+                {isSample ? "This is a fictional bill, so it is on by default here. " : ""}
+                If Gemini Nano can’t answer, Gemini in the cloud receives only the billing summary previewed below.
+              </span>
+            </span>
+          </label>}
+          {cloudHelp && <details>
+            <summary className="w-fit cursor-pointer py-2 text-action">Preview what Firebase may receive</summary>
+            {safeSummary ? <pre className="max-h-52 overflow-auto bg-sheet p-3 text-xs">{onlineSummary}</pre> : <p className="text-muted">The privacy check blocked this summary.</p>}
           </details>}
-          {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
-          {failedTriage?.report === report && <p role="status" className="mt-3 text-sm text-muted">{failedTriage.message ?? "An AI explanation is unavailable."} You can still review the matching charges and prepare a message.</p>}
-          <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
+          {action.kind === "unsupported" ? <p className="leading-relaxed text-muted">
+            Gemini Nano needs Chrome on a desktop computer with chrome://flags/#prompt-api-for-gemini-nano and chrome://flags/#optimization-guide-on-device-model enabled.
+            {cloudHelp ? " You can also allow the cloud fallback above." : ""}
+          </p> : <>
+            <button type="button" disabled={!ai || !safeSummary || explaining || action.kind === "checking" || (action.kind === "download_model" && nano.busy)}
+              onClick={() => action.kind === "download_model" ? prepareReader() : void explain(allowCloud)}
+              className="inline-flex min-h-11 items-center rounded-sm bg-action px-4 font-semibold text-paper hover:bg-action-hover disabled:bg-sheet disabled:text-muted">
+              {explaining ? "Explaining…" : action.label}
+            </button>
+            {action.kind === "download_model" && (nano.busy || nano.state === "downloading") && <div role="status" className="space-y-1">
+              <progress max={100} value={nano.percent} aria-label="Model download" className="block h-2 w-full max-w-xs accent-action" />
+              <p className="text-muted">Downloading the private model · {nano.percent}%</p>
+            </div>}
+            {!ai && firebase && <p className="text-muted">Firebase AI isn’t set up in this build, so only the billing rules run.</p>}
+          </>}
+        </div>}
+        {explaining && <div role="status" className="mt-5 max-w-2xl bg-sheet p-4 text-sm leading-relaxed">
+          <p className="text-muted">Writing the explanation…</p>
+          {streamed && <p className="mt-2">{streamed}</p>}
+        </div>}
+        {visibleTriage && <div className="mt-5 max-w-2xl space-y-2 text-sm leading-relaxed">
+          <InferenceRouteBadge source={visibleTriage.inferenceSource} modelLabel={triageModel} />
+          <p>{visibleTriage.summary}</p>
+        </div>}
+        {failedTriage?.report === report && <p role="status" className="mt-4 max-w-2xl text-sm text-muted">{failedTriage.message ?? "An AI explanation is unavailable."} You can still review the matching charges and prepare a message.</p>}
+
+        {flaggedLines.length > 0 && <ul aria-label="Flagged charges" className="mt-5 max-w-2xl divide-y divide-rule border-y border-rule">
+          {flaggedLines.map((line) => {
+            const flags = report.flags.filter((flag) => flag.affectedLineIds.includes(line.id));
+            const titles = [...new Set(flags.map((flag) => flagText[flag.ruleId].title))];
+            const note = visibleTriage?.items.find((item) => item.lineId === line.id);
+            return <li key={line.id} className="py-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 wrap-anywhere font-medium">Line {line.lineNumber} · {line.description || "Billed service"}</p>
+                <span className="shrink-0 text-sm tabular-nums">{money(line.billedMinor, claim.currency)}</span>
+              </div>
+              <p className="mt-1 text-sm text-muted">{titles.join(" · ")}</p>
+              {note && visibleTriage ? <div className="mt-3 space-y-2 bg-sheet p-4 text-sm leading-relaxed">
+                <InferenceRouteBadge source={visibleTriage.inferenceSource} modelLabel={triageModel} />
+                <p>{note.plainEnglishExplanation}</p>
+                <p><span className="text-muted">Ask: </span>{note.nextStepQuestion}</p>
+              </div> : <p className="mt-2 text-sm leading-relaxed">{flagText[flags[0].ruleId].question}</p>}
+            </li>;
+          })}
+        </ul>}
+
+        <section className="mt-6 max-w-2xl bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
+          <h3 id="review-action" className="text-base font-semibold">What to ask {recipient}</h3>
+          <p className="mt-3 leading-relaxed">{question}</p>
+          <a href="#step-act" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
             Start resolving this bill
           </a>
           <button type="button" onClick={() => void copyQuestion()} className="ml-3 min-h-11 text-sm font-medium underline underline-offset-4">
@@ -409,20 +528,11 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           </button>
           <span role="status" className="ml-3 text-sm text-muted">{copied}</span>
         </section>
-      </div>
+      </StepSection>
 
-      <section id="resolve-bill" className="mt-8 scroll-mt-5" aria-labelledby="resolve-title">
-        <h2 id="resolve-title" className="marrow-heading text-3xl">Take the next step</h2>
+      <StepSection id="step-act" title="Act" intro="Save a checklist, then prepare a letter or email to send.">
         <SaveReviewChecklist app={firebase?.app ?? null} checklist={checklist} savedId={savedChecklistId} onSave={saveChecklist} />
-        <PacketExporter key={claim.id} onMarkSubmitted={firebase?.app ? markSubmitted : undefined} cloudModelName={firebase?.cloudModelName} claim={claim} report={report} ai={cloudHelp && safeDraft ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
-        {claim.countryCode === "US" && <details className="mt-3 text-sm">
-          <summary className="w-fit cursor-pointer py-2 font-medium">Get help with a hospital bill</summary>
-          <p className="mb-2 text-muted">Ask for an itemized bill, compare it with your insurer’s statement and request a written explanation for charges you dispute. If the bill is unaffordable, ask the hospital for its financial assistance policy.</p>
-          <div className="flex flex-wrap gap-x-4">
-            <a href={SITE.cmsBill} target="_blank" rel="noreferrer" className="text-action underline">CMS guide to checking a bill</a>
-            <a href={SITE.dollarFor} target="_blank" rel="noreferrer" className="text-action underline">Check hospital financial assistance with Dollar For</a>
-          </div>
-        </details>}
+        <PacketExporter key={claim.id} onMarkSubmitted={firebase?.app ? markSubmitted : undefined} cloudModelName={firebase?.cloudModelName} claim={claim} report={report} ai={draftsOnline ? ai : null} evidenceLineIds={evidence.map((line) => line.id)} initialKind={denial ? "insurer_appeal" : "hospital_dispute"} opening={opening} policyClauses={policyClauses} cloudPreview={draftingSummary} />
         <details className="mt-3 text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium">Insurance policy clause (optional)</summary>
           <p className="mb-3 text-muted">Choose a sample clause only if it reflects your plan, or paste an excerpt to use when you request online wording. The local audit matches the listed policy rules.</p>
@@ -443,26 +553,21 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           {excerptIsApplied && policyIds.length === claim.policyClauseIds.length && policyIds.every((id) => claim.policyClauseIds.includes(id)) &&
             (policyIds.length > 0 || excerpt.trim()) && <p role="status" className="text-muted">Coverage terms applied.</p>}
         </details>
-      </section>
-      <details className="mt-4 border-t border-rule pt-3">
+        {claim.countryCode === "US" && <details className="mt-3 text-sm">
+          <summary className="w-fit cursor-pointer py-2 font-medium">Get help with a hospital bill</summary>
+          <p className="mb-2 text-muted">Ask for an itemized bill, compare it with your insurer’s statement and request a written explanation for charges you dispute. If the bill is unaffordable, ask the hospital for its financial assistance policy.</p>
+          <div className="flex flex-wrap gap-x-4">
+            <a href={SITE.cmsBill} target="_blank" rel="noreferrer" className="text-action underline">CMS guide to checking a bill</a>
+            <a href={SITE.dollarFor} target="_blank" rel="noreferrer" className="text-action underline">Check hospital financial assistance with Dollar For</a>
+          </div>
+        </details>}
+      </StepSection>
+
+      <details className="mt-10 border-t border-rule pt-3">
         <summary className="cursor-pointer py-2 font-medium">View all charges ({claim.lineItems.length})</summary>
         <ChargeTable lines={claim.lineItems} currency={claim.currency} flaggedIds={duplicate ? lead?.affectedLineIds : undefined} />
       </details>
-      {findingGroups.length > 0 && <details className="mt-3 border-t border-rule pt-3">
-        <summary className="cursor-pointer py-2 font-medium">Other things to check ({findingGroups.length})</summary>
-        <ul className="divide-y divide-rule text-sm">{findingGroups.map((ruleId) => {
-          const lineNumbers = claim.lineItems
-            .filter((line) => remainingFindings.some((flag) => flag.ruleId === ruleId && flag.affectedLineIds.includes(line.id)))
-            .map((line) => line.lineNumber);
-          return <li key={ruleId} className="py-3">
-            <strong>{flagText[ruleId].title}</strong>
-            {lineNumbers.length > 0 && <span className="ml-2 text-muted">{lineNumbers.length === 1 ? "Line" : "Lines"} {lineNumbers.join(", ")}</span>}
-            <p className="mt-1 text-muted">{flagText[ruleId].question}</p>
-          </li>;
-        })}</ul>
-      </details>}
-      <ChargeBreakdown lines={claim.lineItems} currency={claim.currency} />
-      <details className="mt-3 pt-2">
+      <details className="mt-3 border-t border-rule pt-3">
         <summary className="cursor-pointer py-2 font-medium">How we checked</summary>
         <dl className="my-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt className="font-medium">Processing</dt><dd><InferenceRouteBadge source={processingSource} /></dd></div>
@@ -471,10 +576,6 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
           <div><dt className="font-medium">Gemini Nano on this device</dt><dd className="text-muted">{nanoStateLabels[nano.state]}{nano.busy && ` · ${nano.percent}%`}</dd></div>
         </dl>
         <SessionTimings />
-        {(nano.state === "downloadable" || nano.state === "downloading" || nano.busy) &&
-          <button type="button" disabled={nano.busy} onClick={prepareReader}
-            className="min-h-11 text-sm font-medium underline underline-offset-4 disabled:no-underline">Prepare private device reader (Gemini Nano)</button>}
-        {nano.busy && <p role="status" className="text-sm text-muted">Preparing private reader · {nano.percent}%</p>}
         <p className="my-2 text-sm leading-relaxed text-muted">
           {report.benchmarkedLineCount ? `We found a published rate for ${report.benchmarkedLineCount} of ${claim.lineItems.length} charges.` : "We couldn’t find a comparable published rate for these charges."}
         </p>
