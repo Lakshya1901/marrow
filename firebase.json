@@ -30,6 +30,13 @@
         ]
       }
     ],
+    "redirects": [
+      {
+        "source": "/how-it-works{,/**}",
+        "destination": "https://github.com/Lakshya1901/marrow/blob/main/docs/how-it-works.md",
+        "type": 302
+      }
+    ],
     "cleanUrls": true
   },
   "firestore": {

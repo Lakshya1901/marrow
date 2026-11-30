@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 
 import { ChevronDown } from "lucide-react";
 import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
@@ -320,7 +319,7 @@ export function ForensicDashboard() {
         </button>
         <nav aria-label="Marrow" className="flex flex-wrap items-center gap-x-4 text-sm font-medium text-action">
           {claim && <button type="button" onClick={() => { begin(); window.scrollTo(0, 0); }} className="min-h-11 underline underline-offset-4">New bill / examples</button>}
-          <Link href="/how-it-works" prefetch={false} className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</Link>
+          <a href="/how-it-works" className="inline-flex min-h-11 items-center underline underline-offset-4">How it works</a>
           <a href={SITE.github} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">GitHub</a>
           <a href={SITE.youtube} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">YouTube</a>
         </nav>

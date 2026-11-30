@@ -1,6 +1,6 @@
 # How Marrow works
 
-[Open the app](https://usemarrow.web.app/) · [How it works in the app](https://usemarrow.web.app/how-it-works)
+[Open the app](https://usemarrow.web.app/)
 
 ## Architecture and data boundaries
 
