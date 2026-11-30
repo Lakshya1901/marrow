@@ -8,21 +8,21 @@
 
 ## Project description
 
-When something on a medical bill looks wrong, it can be hard to tell which charge to question or what to say to the billing office. Marrow reads a bill in your browser, shows the entries worth checking, and prepares a message or letter you can review before sending.
+A medical bill can contain names, addresses and sensitive health information. Marrow reads the original on your device, checks itemized charges against billing rules, and can explain a finding online using a validated summary with personal details removed. In a 2023 KFF survey, 27% of insured U.S. adults said their insurer had paid less than expected for a medical bill at least once in the previous year. [KFF survey](https://www.kff.org/affordable-care-act/kff-survey-of-consumer-experiences-with-health-insurance/)
 
-The synthetic example follows one statement across three visits. Two entries list the same knee MRI on the same date. The second entry assigns $490 to the patient. Marrow shows that amount as potential savings if the billing office confirms and removes the duplicate. The chart also shows the emergency-room, lab, and denied imaging charges on the same bill.
+Casey Nguyen, a fictional patient, receives one statement covering three visits. Two entries list the same knee MRI on the same date. The second entry assigns $490 to the patient. Marrow shows that amount as potential savings if the billing office confirms and removes the duplicate. The chart also shows the emergency-room, lab, and denied imaging charges on the same bill.
 
 ## How Marrow uses Firebase AI Logic
 
-- **Read the bill.** Raw photos and scanned documents use Gemini Nano through `ONLY_ON_DEVICE` when supported.
-- **Explain the findings.** `PREFER_ON_DEVICE` sends structured billing facts to Firebase AI Logic after an outbound-payload check. The SDK can fall back to the cloud. Marrow displays the inference source returned by the SDK.
-- **Help write a letter.** `ONLY_IN_CLOUD` can suggest wording from the validated summary and optional coverage terms. The local template works independently of AI.
+- **Read the bill.** Raw photos and scanned documents use Gemini Nano through `ONLY_ON_DEVICE` when supported. This keeps the unredacted input local. Tesseract provides non-generative local transcription when image inference is unavailable.
+- **Explain the findings.** `PREFER_ON_DEVICE` sends structured billing facts to Firebase AI Logic after an outbound-payload check. The explanation can follow the available hardware because it uses validated billing facts. An unsuccessful device attempt can retry once in the cloud. Marrow displays the inference source returned by the SDK.
+- **Help write a letter.** `ONLY_IN_CLOUD` can suggest wording from the validated summary and optional coverage terms. This gives the model room to suggest wording for the recipient and coverage situation. The local letter and PDF stay available offline.
 
 TypeScript rules calculate the findings and savings. Firebase App Check protects cloud requests when configured. Remote Config can change the threshold for flagging a price comparison. Amounts come from the bill and dated published pricing snapshots. The privacy panel shows the exact structured data admitted to the online request.
 
 ## What changed during the event
 
-Antigravity helped build the first version. Codex helped turn the original auditor into a patient-facing flow with a combined example, charge charts, an estimate tied to the patient's share, an editable letter and a privacy panel. Codex also helped add validators and tests for the three AI routes.
+Antigravity helped build the first version. Codex helped turn the original auditor into a patient-facing flow with a combined example, charge charts, an estimate tied to the patient's share, an editable letter and a privacy panel. Codex also helped add validators and tests for the three AI routes, non-generative OCR, a downloadable sample bill and free Firebase Hosting. Confirm the original project start date before choosing the pre-existing-app answer on Devpost.
 
 ## Judge instructions
 
@@ -30,11 +30,11 @@ Open Marrow in Chrome. Choose **Download sample bill (PDF)** and upload it with 
 
 ## Recording plan (2:55)
 
-- **0:00–0:35.** Open the HTTPS demo, choose the example, and explain the two MRI lines and the $490 share.
-- **0:35–1:05.** Show the editable letter and download the PDF.
-- **1:05–1:50.** In Chrome with Nano ready, show an actual on-device result and the App Check status.
-- **1:50–2:30.** On a browser or profile without Nano, show the cloud fallback, then open the exact outbound JSON.
-- **2:30–2:55.** Open the source link, describe the local fallback, and show the demo and repository URLs.
+- **0:00–0:20.** Introduce Casey’s bill and the KFF survey statistic.
+- **0:20–1:15.** Upload the synthetic photo and show a genuine device reading badge. Open the redaction view and inspect the structured payload.
+- **1:15–2:00.** Show a successful on-device explanation and the same explanation path using cloud fallback in a browser without Nano.
+- **2:00–2:30.** Request cloud wording, take the browser offline, and download the local letter.
+- **2:30–2:55.** Show the three Firebase AI Logic modes in the source and close with the public demo and code links.
 
 Capture the combined review, both observed inference badges, and the privacy payload. Use synthetic bills in the recording.
 

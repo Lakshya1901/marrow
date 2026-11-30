@@ -33,7 +33,7 @@ describe("hybrid inference privacy boundary", () => {
     const report = runDeterministicAudit(claim);
     report.flags[0].title = rawMarker;
     report.flags[0].forensicSummary = `Patient details: ${rawMarker} on 2026-06-18`;
-    const generateContent = vi.fn().mockResolvedValue({ response: { text: () => "{}", inferenceSource: "unrecognized_future_route" } });
+    const generateContent = vi.fn().mockResolvedValue({ response: { text: () => '{"summary":"Ask about the matching charges."}', inferenceSource: "unrecognized_future_route" } });
     vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
 
     const explanation = await runFeatureBLineTriage(ai, summary, report);
@@ -107,4 +107,20 @@ describe("hybrid inference privacy boundary", () => {
     expect(getGenerativeModel).toHaveBeenCalledExactlyOnceWith(ai, expect.objectContaining({ mode: InferenceMode.ONLY_ON_DEVICE }));
     expect(generateContent).toHaveBeenCalledTimes(1);
   });
+});
+
+it("retries malformed device output once with the same validated prompt", async () => {
+  const claim = SYNTHETIC_SAMPLE_CASES[2].buildClaim();
+  const report = runDeterministicAudit(claim);
+  const { redactedSummary } = redactClaimDocument(claim);
+  const generateContent = vi.fn()
+    .mockResolvedValueOnce({ response: { text: () => "I could not explain this.", inferenceSource: "on_device" } })
+    .mockResolvedValueOnce({ response: { text: () => 'Here is the result:\n```json\n{"summary":"Ask whether both charges belong."}\n```', inferenceSource: "in_cloud" } });
+  vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as ReturnType<typeof getGenerativeModel>);
+
+  const result = await runFeatureBLineTriage(ai, redactedSummary, report);
+  expect(result.result).toMatchObject({ summary: "Ask whether both charges belong.", inferenceSource: "in_cloud" });
+  expect(getGenerativeModel).toHaveBeenNthCalledWith(1, ai, expect.objectContaining({ mode: InferenceMode.PREFER_ON_DEVICE }));
+  expect(getGenerativeModel).toHaveBeenNthCalledWith(2, ai, expect.objectContaining({ mode: InferenceMode.ONLY_IN_CLOUD }));
+  expect(generateContent.mock.calls[0][0]).toBe(generateContent.mock.calls[1][0]);
 });

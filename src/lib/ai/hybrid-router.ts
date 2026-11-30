@@ -46,6 +46,40 @@ interface ChromeLanguageModelGlobal {
 
 const MAX_LOCAL_TEXT_CHARS = 16_000; // Stays safely inside Chrome's 6,000-token on-device budget
 
+function parseModelObject(text: string): Record<string, unknown> {
+  const candidate = text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? text;
+  let start = -1;
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < candidate.length; index += 1) {
+    const char = candidate[index];
+    if (start < 0) {
+      if (char === "{") {
+        start = index;
+        depth = 1;
+      }
+      continue;
+    }
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+      continue;
+    }
+    if (char === '"') quoted = true;
+    if (char === "{") depth += 1;
+    if (char === "}" && --depth === 0) {
+      try {
+        return JSON.parse(candidate.slice(start, index + 1)) as Record<string, unknown>;
+      } catch {
+        start = -1;
+      }
+    }
+  }
+  throw new Error("The model returned no valid JSON object.");
+}
+
 function mapSdkInferenceSource(raw: unknown): InferenceRouteSource {
   if (raw === InferenceSource.ON_DEVICE || raw === "on_device") return "on_device";
   if (raw === InferenceSource.IN_CLOUD || raw === "in_cloud") return "in_cloud";
@@ -233,7 +267,7 @@ export async function runFeatureAOnDeviceExtraction(
           },
         });
         if (mapSdkInferenceSource(res.response.inferenceSource) !== "on_device") observedSource = "unknown";
-        const parsed = JSON.parse(res.response.text()) as Record<string, unknown>;
+        const parsed = parseModelObject(res.response.text());
         if (!baseDoc) baseDoc = parsed;
         if (Array.isArray(parsed.lineItems)) {
           mergedLines.push(...(parsed.lineItems as Record<string, unknown>[]));
@@ -254,7 +288,7 @@ export async function runFeatureAOnDeviceExtraction(
           },
         });
         if (mapSdkInferenceSource(res.response.inferenceSource) !== "on_device") observedSource = "unknown";
-        const parsed = JSON.parse(res.response.text()) as Record<string, unknown>;
+        const parsed = parseModelObject(res.response.text());
         if (!baseDoc) baseDoc = parsed;
         if (Array.isArray(parsed.lineItems)) {
           mergedLines.push(...(parsed.lineItems as Record<string, unknown>[]));
@@ -357,56 +391,58 @@ export async function runFeatureBLineTriage(
 
   const promptPayload = buildSanitizedCloudPayload(redactedSummary, report);
 
-  const modelName = "gemini-3.5-flash-lite";
-  const model = getGenerativeModel(ai, {
-    mode: InferenceMode.PREFER_ON_DEVICE,
-    inCloudParams: {
-      model: modelName,
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-      },
-    },
-    onDeviceParams: {
-      createOptions: {
-        expectedInputs: [{ type: "text", languages: ["en"] }],
-        expectedOutputs: [{ type: "text", languages: ["en"] }],
-      },
-    },
-  });
+  const outbound = validateSerializedOutboundPayload(promptPayload);
+  if (!outbound.valid) return { ok: false, errorMessage: outbound.errors.join(" ") };
 
-  try {
-    const prompt = [
-      "You are Marrow, an objective healthcare billing forensic assistant.",
-      "Explain the pre-computed deterministic flags in plain, non-defamatory English without stating amounts, dates, names or identifiable details, or inventing charges.",
-      'Return JSON: {"summary":string,"items":[{"lineId":string,"cptCode":string,"plainEnglishExplanation":string,"nextStepQuestion":string}]}',
-      `REDACTED AUDIT PAYLOAD:\n${promptPayload}`,
-    ].join("\n");
+  const cloud = {
+    model: "gemini-3.5-flash-lite",
+    generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+  };
+  const prompt = [
+    "Explain the pre-computed billing findings in plain English. Do not invent charges or state amounts, dates, names or identifiable details.",
+    'Return JSON with a nonempty "summary" string.',
+    `REDACTED AUDIT PAYLOAD:\n${promptPayload}`,
+  ].join("\n");
 
-    const outbound = validateSerializedOutboundPayload(promptPayload);
-    if (!outbound.valid) return { ok: false, errorMessage: outbound.errors.join(" ") };
-    const response = await model.generateContent(prompt);
-    const parsed = JSON.parse(response.response.text()) as {
-      summary?: string;
-      items?: AiTriageResult["items"];
-    };
-
-    const source = mapSdkInferenceSource(response.response.inferenceSource);
-    return {
-      ok: true,
-      result: {
-        summary: parsed.summary ?? "Plain-English triage generated from deterministic flags.",
-        items: Array.isArray(parsed.items) ? parsed.items : [],
-        inferenceSource: source,
-        modelUsed: source === "on_device" ? "gemini-nano" : modelName,
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      errorMessage: `Feature B triage unavailable (${err instanceof Error ? err.message : String(err)}).`,
-    };
+  let lastError: unknown;
+  for (const mode of [InferenceMode.PREFER_ON_DEVICE, InferenceMode.ONLY_IN_CLOUD] as const) {
+    let source: InferenceRouteSource = "unknown";
+    try {
+      const model = mode === InferenceMode.PREFER_ON_DEVICE
+        ? getGenerativeModel(ai, {
+          mode,
+          inCloudParams: cloud,
+          onDeviceParams: {
+            createOptions: {
+              expectedInputs: [{ type: "text", languages: ["en"] }],
+              expectedOutputs: [{ type: "text", languages: ["en"] }],
+            },
+            promptOptions: { responseConstraint: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] } },
+          },
+        })
+        : getGenerativeModel(ai, { mode, inCloudParams: cloud });
+      const response = await model.generateContent(prompt);
+      source = mapSdkInferenceSource(response.response.inferenceSource);
+      const { summary } = parseModelObject(response.response.text());
+      if (typeof summary !== "string" || !summary.trim()) throw new Error("The explanation was empty.");
+      return {
+        ok: true,
+        result: {
+          summary,
+          items: [],
+          inferenceSource: source,
+          modelUsed: source === "on_device" ? "gemini-nano" : cloud.model,
+        },
+      };
+    } catch (error) {
+      lastError = error;
+      if (source === "in_cloud") break;
+    }
   }
+  return {
+    ok: false,
+    errorMessage: `Feature B triage unavailable (${lastError instanceof Error ? lastError.message : String(lastError)}).`,
+  };
 }
 
 /**

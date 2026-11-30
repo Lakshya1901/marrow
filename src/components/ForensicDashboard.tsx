@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 
 import { ChevronDown } from "lucide-react";
-import { buildCombinedExample, SYNTHETIC_SAMPLE_CASES } from "@/data/fixtures/sample-cases";
+import { buildCombinedExample } from "@/data/fixtures/sample-cases";
 import { AUDIT_DISCLAIMER, runDeterministicAudit } from "@/lib/audit/engine";
 import {
   checkOnDeviceNanoAvailability,
@@ -127,7 +127,7 @@ export function ForensicDashboard() {
     const controller = new AbortController();
     scanRequest.current?.abort();
     scanRequest.current = controller;
-    setStatus("Starting the private text scanner…");
+    setStatus("Starting local text recognition (non-generative OCR)…");
     try {
       const { texts, unreadPages } = await recognizeBillImages(inlineImages, controller.signal, (page, total, progress) => {
         if (request.current === token) setStatus(`Scanning on this device · page ${page} of ${total} · ${progress}%`);
@@ -341,19 +341,13 @@ export function ForensicDashboard() {
               <a href="/marrow-sample-bill.pdf" download className="text-center text-sm text-brand underline underline-offset-4">Download sample bill (PDF)</a>
             </div>
           </div>
-          <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. A summary with personal details removed may be processed online to explain a finding.</p>
+          <p className="mt-5 max-w-[66ch] text-sm leading-relaxed text-muted">Your original bill stays on this device. When needed, a local text scanner reads images using non-generative OCR. A summary with personal details removed may be processed online to explain a finding.</p>
           {status && <p role="status" className="mt-5 text-sm text-ink">{status}</p>}
           {scanText && <details className="mt-3 text-sm">
             <summary className="w-fit cursor-pointer py-2 font-medium">View scanned text on this device</summary>
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap wrap-anywhere border border-rule bg-sheet p-3">{scanText}</pre>
           </details>}
           {pending && <button type="button" onClick={() => void enableReading(pending)} className="mt-3 min-h-11 self-start rounded-sm border border-rule px-4 text-action hover:bg-sheet">Prepare private device reader (Gemini Nano)</button>}
-          <details className="mt-4 text-sm">
-            <summary className="w-fit cursor-pointer py-2 text-muted">More examples</summary>
-            <ul>{SYNTHETIC_SAMPLE_CASES.map((example) => <li key={example.key}>
-              <button type="button" onClick={() => openExample(example.buildClaim)} className="min-h-11 text-left underline underline-offset-4">{example.label}</button>
-            </li>)}</ul>
-          </details>
         </section>
       )}
       {reviewClaim && report && (

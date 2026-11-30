@@ -1,8 +1,32 @@
 # Marrow
 
-[Try the live Marrow demo](https://usemarrow.web.app/).
+Marrow helps people check an itemized medical bill and find a specific question to ask their provider or insurer. In a 2023 KFF survey, 27% of insured U.S. adults said their insurer had paid less than they expected for a medical bill at least once in the previous year. [KFF survey](https://www.kff.org/affordable-care-act/kff-survey-of-consumer-experiences-with-health-insurance/)
 
-Marrow helps people check an itemized medical bill and find a specific question to ask their provider or insurer.
+## 30-second quickstart
+
+1. Open the demo in Chrome and choose **Try an example**. [Open Marrow](https://usemarrow.web.app/)
+2. Read the finding. Casey Nguyen, a fictional patient, sees the same knee MRI billed twice. The sample shows $490 in potential savings if the billing office confirms the duplicate.
+3. Read the processing badge next to the AI explanation. Expand **How we checked** to see the processing details and the published benchmark threshold.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Bill[Original bill on device] --> Nano[Firebase AI Logic · ONLY_ON_DEVICE]
+    Bill --> OCR[Non-generative browser OCR fallback]
+    OCR --> Nano
+    OCR --> Rules[Local billing checks]
+    Nano --> Rules
+    Rules --> Guard[Remove identifiers and validate fields]
+    Guard --> Explain[Firebase AI Logic · PREFER_ON_DEVICE]
+    Explain --> Device[On-device explanation]
+    Explain --> Cloud[Cloud explanation when needed]
+    Guard --> Draft[Firebase AI Logic · ONLY_IN_CLOUD]
+    Draft --> Wording[Cloud wording on request]
+    Rules --> PDF[Local PDF letter]
+```
+
+The English OCR scanner transcribes images locally using Tesseract. It is a non-generative fallback. Firebase AI Logic handles the generative reading, explanation and drafting operations. The cloud receives validated structured facts such as billing codes, amounts and findings. The original image and raw bill text stay on the device.
 
 ## Try it locally
 

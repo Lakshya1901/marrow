@@ -170,12 +170,15 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const findingGroups = [...new Set(remainingFindings.map((flag) => flag.ruleId))];
   const opening = duplicate ? [summary, question].join("\n\n") : question;
 
+  const [failedTriageReport, setFailedTriageReport] = useState<AuditReport | null>(null);
   useEffect(() => {
     if (!ai || report.flags.length === 0) return;
     let current = true;
     void runFeatureBLineTriage(ai, diff.redactedSummary, report).then((response) => {
-      if (current && response.ok && response.result) setTriage({ report, result: response.result });
-    }).catch(() => {});
+      if (!current) return;
+      if (response.ok && response.result) setTriage({ report, result: response.result });
+      else setFailedTriageReport(report);
+    }).catch(() => { if (current) setFailedTriageReport(report); });
     return () => { current = false; };
   }, [ai, diff, report]);
 
@@ -253,7 +256,8 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <section className="bg-sheet p-5 sm:p-6" aria-labelledby="review-action">
           <h2 id="review-action" className="text-base font-semibold">What to ask {recipient}</h2>
           <p className="mt-3 leading-relaxed">{question}</p>
-        {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
+          {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
+          {failedTriageReport === report && <p role="status" className="mt-3 text-sm text-muted">An AI explanation is unavailable. You can still review the matching charges and prepare a message.</p>}
           <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
             Start resolving this bill
           </a>
@@ -292,7 +296,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <summary className="cursor-pointer py-2 font-medium">View all charges ({claim.lineItems.length})</summary>
         <ChargeTable lines={claim.lineItems} currency={claim.currency} flaggedIds={duplicate ? lead?.affectedLineIds : undefined} />
       </details>
-      {findingGroups.length > 0 && <details open={isCombinedExample || undefined} className="mt-3 border-t border-rule pt-3">
+      {findingGroups.length > 0 && <details className="mt-3 border-t border-rule pt-3">
         <summary className="cursor-pointer py-2 font-medium">Other things to check ({findingGroups.length})</summary>
         <ul className="divide-y divide-rule text-sm">{findingGroups.map((ruleId) => {
           const lineNumbers = claim.lineItems

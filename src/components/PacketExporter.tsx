@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ChevronDown, Download, Mail } from "lucide-react";
+import { ArrowUpRight, Download, Mail } from "lucide-react";
 import type { AI } from "firebase/ai";
 import { runFeatureCPolicyCrossCheckAndDraft } from "@/lib/ai/hybrid-router";
 import { buildPacketMarkdown, type PacketKind } from "@/lib/packets/markdown";
@@ -81,14 +81,14 @@ export function PacketExporter({ claim, report, ai, evidenceLineIds, initialKind
     <div className="mt-3 space-y-4 border-t border-rule pt-5">
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="letter-recipient" className="text-sm font-medium">Who should review this?</label>
-        <span className="relative inline-block"><select id="letter-recipient" value={kind} onChange={(event) => {
+        <select id="letter-recipient" value={kind} onChange={(event) => {
           setKind(event.target.value as PacketKind);
           setEmail("");
-        }} className="marrow-select text-sm">
+        }} className="marrow-select text-sm" style={{ appearance: "auto", paddingInlineEnd: "1rem" }}>
           <option value="hospital_dispute">{recipients.hospital_dispute}</option>
           <option value="insurer_appeal">{recipients.insurer_appeal}</option>
           {report.countryCode === "US" && <option value="state_regulator">State insurance complaint</option>}
-        </select><ChevronDown className="marrow-select-icon" aria-hidden="true" /></span>
+        </select>
       </div>
       {isComplaint && <p className="max-w-[66ch] text-sm leading-relaxed text-muted">If your insurer hasn’t resolved the issue, prepare a complaint for the state insurance department. Add what happened when you contacted your insurer, including any written response.</p>}
       <div>
