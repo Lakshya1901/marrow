@@ -127,7 +127,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
   const diff = useMemo(() => redactClaimDocument(claim), [claim]);
   const [triage, setTriage] = useState<{ report: AuditReport; result: AiTriageResult } | null>(null);
   const [explaining, setExplaining] = useState(false);
-  const [failedTriageReport, setFailedTriageReport] = useState<AuditReport | null>(null);
+  const [failedTriage, setFailedTriage] = useState<{ report: AuditReport; message?: string } | null>(null);
   const onlineSummary = buildSanitizedCloudPayload(diff.redactedSummary, report);
   const draftingSummary = buildSanitizedCloudPayload(diff.redactedSummary, report, { policyClauses });
   const safeSummary = validatePreCloudRouteBPayload(diff.redactedSummary).valid && validateSerializedOutboundPayload(onlineSummary).valid;
@@ -215,14 +215,20 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
 
   async function explain() {
     setExplaining(true);
-    setFailedTriageReport(null);
+    setFailedTriage(null);
     setTriage(null);
     try {
       const response = await measure("marrow_feature_b_hybrid", () => runFeatureBLineTriage(ai, diff.redactedSummary, report, cloudHelp && allowOnline, firebase?.cloudModelName));
       if (response.ok && response.result) setTriage({ report, result: response.result });
-      else setFailedTriageReport(report);
+      else setFailedTriage({ report, message: {
+        access: "Firebase could not authorize this AI request.",
+        quota: "Firebase AI has reached a usage limit.",
+        model: "The selected online model is unavailable.",
+        local: "Gemini Nano could not run in this browser.",
+        other: undefined,
+      }[response.failure ?? "other"] });
     } catch {
-      setFailedTriageReport(report);
+      setFailedTriage({ report });
     } finally {
       setExplaining(false);
     }
@@ -362,7 +368,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
             <p className="text-xs text-muted">Gemini Nano can explain findings on supported Chrome desktop devices.</p>
           </details>}
           {visibleTriage && <div className="my-4 space-y-2 text-sm"><InferenceRouteBadge source={visibleTriage.inferenceSource} /><p>{visibleTriage.summary}</p></div>}
-          {failedTriageReport === report && <p role="status" className="mt-3 text-sm text-muted">An AI explanation is unavailable. You can still review the matching charges and prepare a message.</p>}
+          {failedTriage?.report === report && <p role="status" className="mt-3 text-sm text-muted">{failedTriage.message ?? "An AI explanation is unavailable."} You can still review the matching charges and prepare a message.</p>}
           <a href="#resolve-bill" className="mt-4 inline-flex min-h-11 items-center rounded-sm bg-action px-4 text-sm font-semibold text-paper hover:bg-action-hover">
             Start resolving this bill
           </a>

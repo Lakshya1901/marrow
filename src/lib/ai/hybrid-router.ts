@@ -370,13 +370,22 @@ export function buildSanitizedCloudPayload(
  * REQ-06: Feature B — Line-Item Triage & Plain-English Flag Explanations
  * Uses InferenceMode.PREFER_ON_DEVICE with strictly PII-redacted structured summary.
  */
+function explainFailure(error: unknown): "access" | "quota" | "model" | "local" | "other" {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/429|quota|resource.exhausted/i.test(message)) return "quota";
+  if (/401|403|permission.denied|app.check|attestation/i.test(message)) return "access";
+  if (/404|model.*(?:not found|not supported)|not found.*model/i.test(message)) return "model";
+  if (/nano|on.device|prompt api/i.test(message)) return "local";
+  return "other";
+}
+
 export async function runFeatureBLineTriage(
   ai: AI | null,
   redactedSummary: RedactedClaimSummary,
   report: AuditReport,
   allowCloud: boolean,
   cloudModelName: string = DEFAULT_CLOUD_MODEL,
-): Promise<{ ok: boolean; result?: AiTriageResult; errorMessage?: string }> {
+): Promise<{ ok: boolean; result?: AiTriageResult; errorMessage?: string; failure?: ReturnType<typeof explainFailure> }> {
   const validation = validatePreCloudRouteBPayload(redactedSummary);
   if (!validation.valid) {
     return {
@@ -448,6 +457,7 @@ export async function runFeatureBLineTriage(
   return {
     ok: false,
     errorMessage: `Feature B triage unavailable (${lastError instanceof Error ? lastError.message : String(lastError)}).`,
+    failure: explainFailure(lastError),
   };
 }
 
