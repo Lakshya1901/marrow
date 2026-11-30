@@ -436,7 +436,7 @@ export function BillReview({ claim, report, firebase, source, headingRef, nano, 
         <summary className="cursor-pointer py-2 font-medium">How we checked</summary>
         <dl className="my-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt className="font-medium">Processing</dt><dd><InferenceRouteBadge source={processingSource} /></dd></div>
-          <div><dt className="font-medium">App Check</dt><dd className="text-muted">{firebase?.appCheckActive ? (firebase.appCheckMode === "localhost_debug" ? "active · localhost_debug" : "active · reCAPTCHA Enterprise") : "unconfigured"}</dd></div>
+          <div><dt className="font-medium">App Check</dt><dd className="text-muted">{!firebase ? "Checking…" : firebase.appCheckActive ? (firebase.appCheckMode === "localhost_debug" ? "active · localhost_debug" : "active · reCAPTCHA Enterprise") : "unconfigured"}</dd></div>
           <div><dt className="font-medium">Price flag threshold</dt><dd className="text-muted">{report.multiplierThreshold}× · {firebase?.remoteConfigLoaded ? "Remote Config" : "Local default"}</dd></div>
           <div><dt className="font-medium">Chrome Gemini Nano</dt><dd className="text-muted">{nano.state}{nano.busy && ` · ${nano.percent}%`}</dd></div>
         </dl>

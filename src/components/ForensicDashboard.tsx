@@ -363,7 +363,7 @@ export function ForensicDashboard() {
         <section className="flex-1 pb-12 pt-8 sm:pt-14">
           <div className="grid gap-7 border-t-2 border-brand bg-sheet px-6 py-8 md:grid-cols-[minmax(0,1fr)_13rem] md:items-center md:px-9 md:py-12">
             <div>
-              <h1 className="marrow-heading max-w-[16ch] text-balance text-4xl leading-[1.06] sm:text-5xl lg:text-6xl">{SITE.headline}</h1>
+              <h1 className="marrow-heading text-balance text-[clamp(1.5rem,7.25vw,1.875rem)] leading-[1.06] sm:text-4xl lg:text-5xl">{SITE.headline}</h1>
               <p className="mt-3 font-semibold text-brand">{SITE.tagline}</p>
               <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted">{SITE.description}</p>
             </div>
