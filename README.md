@@ -1,6 +1,6 @@
 # Marrow
 
-[Try the live Marrow demo](https://marrow-web-1901.web.app/).
+[Try the live Marrow demo](https://usemarrow.web.app/).
 
 Marrow helps people check an itemized medical bill and find a specific question to ask their provider or insurer.
 

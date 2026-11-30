@@ -3,7 +3,7 @@
 - **Platform:** Web (Chrome)
 - **Code:** [Lakshya1901/marrow](https://github.com/Lakshya1901/marrow)
 - **Demo source:** [GitHub main](https://github.com/Lakshya1901/marrow/tree/main)
-- **HTTPS demo:** [marrow-web-1901.web.app](https://marrow-web-1901.web.app/)
+- **HTTPS demo:** [usemarrow.web.app](https://usemarrow.web.app/)
 - **YouTube:** Pending live recording
 
 ## Project description

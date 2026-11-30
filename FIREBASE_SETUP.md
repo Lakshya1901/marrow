@@ -71,7 +71,7 @@ For Remote Config, create the numeric parameter `cms_overcharge_multiplier`, set
 
 ## 5. Deploy on Firebase Hosting with Spark
 
-1. Add the Firebase Hosting hostname to the App Check reCAPTCHA Enterprise key. For Marrow’s project, use `marrow-web-1901.web.app` and `marrow-web-1901.firebaseapp.com`.
+1. Add the Firebase Hosting hostname to the App Check reCAPTCHA Enterprise key. For Marrow’s project, use `usemarrow.web.app` and `usemarrow.firebaseapp.com`.
 2. Set the public Firebase web configuration and site key in `.env.local`. Build the public release with the debug token variable omitted.
 3. Build and deploy the static export to the intended Firebase project.
 
