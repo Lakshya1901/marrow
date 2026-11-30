@@ -96,7 +96,7 @@ Nothing to configure beyond enabling it. Run the review, the OCR path and the AI
 | --- | --- |
 | Gemini Nano | Chrome desktop. Open `/firebase-logic` and prepare the on-device model if offered. |
 | On-device explanation | In step 2, Understand: "Explain on this device (Gemini Nano)". The result badge says on device. |
-| Cloud fallback | In a browser without Nano, or the Route lab with "Simulate no Nano", preview the payload, allow fallback and run. The badge says cloud. |
+| Cloud fallback | In a browser without Nano, preview the payload, allow fallback and run. The badge says cloud. |
 | Cloud wording | In step 3, Act: "Suggest wording online". |
 | Checklist | Save a checklist, change its status, delete it. A second browser sees only its own. |
 | Offline | Load the app, turn Wi-Fi off, run an example. |

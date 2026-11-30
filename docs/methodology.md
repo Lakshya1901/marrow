@@ -1,6 +1,6 @@
 # Marrow methodology
 
-Working methodology for how Marrow uses Firebase. It mirrors the [Firebase logic page](https://usemarrow.web.app/firebase-logic), where you can also run the Route lab and see live Firebase status.
+Working methodology for how Marrow uses Firebase. It mirrors the [Firebase logic page](https://usemarrow.web.app/firebase-logic), which also shows the architecture diagrams.
 
 ## Summary
 
@@ -28,9 +28,9 @@ Working methodology for how Marrow uses Firebase. It mirrors the [Firebase logic
 
 | Question | Where to look |
 | --- | --- |
-| Does it use all three inference modes? | `src/lib/ai/hybrid-router.ts`, and the Route lab on the Firebase logic page |
+| Does it use all three inference modes? | `src/lib/ai/hybrid-router.ts`, and the sensitivity routing diagram on the Firebase logic page |
 | Can I see where each step ran? | The privacy router panel on every review: on device, cloud or rules engine, with bytes sent and duration |
-| What if Gemini Nano is missing? | Use the Route lab with "Simulate no Nano". Explanations fall back to cloud only after consent. |
+| What if Gemini Nano is missing? | Open the example in a browser without Nano. Explanations fall back to cloud only after consent. |
 | Can a raw bill reach the cloud? | No. Raw extraction is `ONLY_ON_DEVICE` and failures are returned, never retried in the cloud. |
 | Are the results real? | Nine sample bills have expected results checked by unit tests and Playwright uploads. |
 | Does it work offline? | Yes. A service worker lets the review run with Wi-Fi off. |

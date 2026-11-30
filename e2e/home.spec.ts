@@ -16,8 +16,8 @@ test("the Built with Firebase chips link to their sections", async ({ page }) =>
     "AI Logic": "ai-logic", "App Check": "app-check", "Remote Config": "remote-config", "Firestore": "firestore",
     "Authentication": "auth", "Performance Monitoring": "performance", "Hosting": "hosting",
   };
-  for (const [name, anchor] of Object.entries(anchors)) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/firebase-logic#service-${anchor}`);
+  for (const name of Object.keys(anchors)) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "/firebase-logic#methodology");
   }
 });
 

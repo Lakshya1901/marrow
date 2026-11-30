@@ -12,13 +12,6 @@ test.describe("Firebase logic", () => {
     await expect(page.getByRole("link", { name: /on GitHub/ })).toHaveCount(0);
   });
 
-  test("gives every service its anchor", async ({ page }) => {
-    await page.goto("/firebase-logic");
-    for (const id of ["ai-logic", "app-check", "remote-config", "firestore", "auth", "performance", "hosting"]) {
-      await expect(page.locator(`#service-${id}`)).toBeAttached();
-    }
-  });
-
   test("loads every architecture diagram", async ({ page }) => {
     await page.goto("/firebase-logic#diagrams");
     const images = page.locator("#diagrams picture img");
@@ -29,12 +22,6 @@ test.describe("Firebase logic", () => {
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
       await expect(image).toHaveAttribute("alt", /.{40,}/);
     }
-  });
-
-  test("explains why the route lab is off in a keyless build", async ({ page }) => {
-    await page.goto("/firebase-logic#route-lab");
-    await expect(page.locator("#route-lab")).toContainText("Firebase is not configured in this build");
-    await expect(page.locator("#route-lab").getByRole("button")).toHaveCount(0);
   });
 
   test("keeps the page from scrolling sideways at phone width", async ({ page }) => {

@@ -15,8 +15,8 @@ describe("methodologyMarkdownTable", () => {
     for (const line of lines) expect(columnCount(line)).toBe(5);
   });
 
-  it("links every row to the live site", () => {
-    for (const line of lines.slice(2)) expect(line).toMatch(/\]\(https:\/\/usemarrow\.web\.app\//);
+  it("links every row to the live site or the source on GitHub", () => {
+    for (const line of lines.slice(2)) expect(line).toMatch(/\]\(https:\/\/(?:usemarrow\.web\.app|github\.com\/Lakshya1901\/marrow\/blob\/main)\//);
   });
 });
 

@@ -23,10 +23,9 @@ Things only the team can do. Check each off before submitting.
 - [ ] App Check shows that a token was acquired.
 - [ ] `cloud_help_enabled` is on. Most judges will not have Gemini Nano, so cloud fallback must work.
 - [ ] In a browser without Nano, open the example and use "Explain with hybrid AI" with "Allow cloud fallback" ticked. Confirm the cloud badge.
-- [ ] In the Route lab, run all three modes, with and without "Simulate no Nano".
 - [ ] Dataset release and verified portals load from Firestore.
 - [ ] Turn Wi-Fi off after loading. Confirm the review still works.
-- [ ] Check the README claims that depend on new features: privacy router panel, explanations next to flagged charges, 3-step review, offline support, Route lab, `/how-it-works` redirect.
+- [ ] Check the README claims that depend on new features: privacy router panel, explanations next to flagged charges, 3-step review, offline support, `/how-it-works` redirect.
 
 ## Remote Config
 

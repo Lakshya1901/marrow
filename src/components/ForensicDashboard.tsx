@@ -454,7 +454,7 @@ export function ForensicDashboard() {
             <ul className="mt-5 flex flex-wrap gap-2">
               {FIREBASE_SERVICES.map(([name, anchor]) => (
                 <li key={anchor}>
-                  <a href={`/firebase-logic#service-${anchor}`} className="inline-flex min-h-11 items-center rounded-sm border border-rule px-4 text-sm text-action hover:bg-sheet">{name}</a>
+                  <a href="/firebase-logic#methodology" className="inline-flex min-h-11 items-center rounded-sm border border-rule px-4 text-sm text-action hover:bg-sheet">{name}</a>
                 </li>
               ))}
             </ul>

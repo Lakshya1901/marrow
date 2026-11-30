@@ -38,7 +38,7 @@ We used AI coding tools: Antigravity for the first version, then Codex and Claud
 
 - Keeping raw bills local while still using cloud AI. We split the work by sensitivity and blocked cloud fallback for raw bills in code.
 - Models can invent numbers. We keep them away from amounts and strip numbers from their text.
-- Most browsers do not have Gemini Nano yet. The cloud fallback, consent preview and a "Simulate no Nano" switch in the Route lab let anyone test both paths.
+- Most browsers do not have Gemini Nano yet. The consented cloud fallback and the payload preview let anyone test the hybrid path in any browser.
 - Showing the real source of each answer instead of assuming it.
 
 ## Accomplishments
@@ -82,7 +82,7 @@ firebase-ai-logic, gemini-nano, gemini, firebase-hosting, firebase-app-check, fi
 3. In step 2, Understand, choose "Explain on this device (Gemini Nano)" if Nano is ready. Without it, preview the payload, allow online fallback and run it. Check the badge on the result.
 4. In step 3, Act, choose "Appeal an insurance decision", edit it, and download the packet.
 5. Open "Sample bills" and upload any of the nine fictional bills. Each shows its expected result.
-6. Open "Firebase logic". Read the master table, then use the Route lab to run a fixed payload through each mode. Turn on "Simulate no Nano" to see the cloud path.
+6. Open "Firebase logic". Read the "What Firebase changed" table, the judges table and the architecture diagrams.
 7. Optional: turn Wi-Fi off and review an example. It still works.
 
 ## Demo video shot list (target 2:45, under 3:00)
@@ -93,7 +93,7 @@ firebase-ai-logic, gemini-nano, gemini, firebase-hosting, firebase-app-check, fi
 
 0:45 to 1:20, privacy router and on-device explanation. Show the panel, then "Explain on this device (Gemini Nano)" with the on-device badge.
 
-1:20 to 1:50, cloud fallback. In a second browser without Nano, or the Route lab with "Simulate no Nano", preview the payload, allow it and show the cloud badge. Note that the rules engine gave the same amounts.
+1:20 to 1:50, cloud fallback. In a second browser without Nano, preview the payload, allow it and show the cloud badge. Note that the rules engine gave the same amounts.
 
 1:50 to 2:05, offline. Turn on airplane mode and run the review again.
 

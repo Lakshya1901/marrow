@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { ArchitectureDiagram, type DiagramSpec } from "@/components/ArchitectureDiagram";
-import { FirebaseArchitectureView } from "@/components/FirebaseArchitectureView";
 import { JudgingTable, MethodologyTable } from "@/components/MethodologyTable";
-import { RouteLab } from "@/components/RouteLab";
 import { SiteHeader } from "@/components/SiteHeader";
 import { ToolComparison } from "@/components/ToolComparison";
 import carcRarc from "@/data/carc-rarc.json";
@@ -82,19 +80,6 @@ export default function FirebaseLogicPage() {
             <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
           </li>)}
         </ul>
-      </section>
-
-      <section id="runtime" aria-labelledby="runtime-title" className="scroll-mt-6 space-y-4">
-        <div>
-          <h2 id="runtime-title" className="marrow-heading text-3xl">Live runtime</h2>
-          <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-muted">What this browser is using right now. A green dot is active or verified, grey is the local default, amber is unavailable. Each status also says so in words.</p>
-        </div>
-        <FirebaseArchitectureView />
-      </section>
-
-      <section id="route-lab" aria-labelledby="route-lab-title" className="scroll-mt-6">
-        <h2 id="route-lab-title" className="marrow-heading mb-3 text-3xl">Route lab</h2>
-        <RouteLab />
       </section>
 
       <section id="diagrams" aria-labelledby="diagrams-title" className="scroll-mt-6 space-y-6">

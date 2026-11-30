@@ -49,35 +49,35 @@ export const methodologyRows: readonly MethodologyRow[] = [
     today: "A backend proxy holding an API key",
     tool: "App Check (reCAPTCHA Enterprise, limited-use tokens)",
     marrow: "No server to run; only the real app can call the model",
-    live: { label: "App Check status below", href: "/firebase-logic#service-app-check" },
+    live: { label: "App Check setup in client.ts", href: "https://github.com/Lakshya1901/marrow/blob/main/src/lib/firebase/client.ts" },
   },
   {
     problem: "Model or threshold changes need a redeploy",
     today: "Ship a new build",
     tool: "Remote Config",
     marrow: "Switch the model, price threshold, cloud kill switch and notice live",
-    live: { label: "Remote Config values below", href: "/firebase-logic#service-remote-config" },
+    live: { label: "Remote Config keys in client.ts", href: "https://github.com/Lakshya1901/marrow/blob/main/src/lib/firebase/client.ts" },
   },
   {
     problem: "Tracking a dispute needs an account",
     today: "Sign-ups or spreadsheets",
     tool: "Anonymous Auth + Firestore owner-only rules",
     marrow: "A de-identified checklist from \"Reviewing\" to \"Resolved\", with no sign-up",
-    live: { label: "Checklist count below", href: "/firebase-logic#service-auth" },
+    live: { label: "Owner-only firestore.rules", href: "https://github.com/Lakshya1901/marrow/blob/main/firestore.rules" },
   },
   {
     problem: "Reference data goes stale",
     today: "Static PDFs and lists",
     tool: "Firestore public catalog",
     marrow: "Dated, sourced releases of rates and filing links, read-only by rules",
-    live: { label: "Dataset release below", href: "/firebase-logic#service-firestore" },
+    live: { label: "Catalog reader in catalog.ts", href: "https://github.com/Lakshya1901/marrow/blob/main/src/lib/firebase/catalog.ts" },
   },
   {
     problem: "On-device AI must stay fast",
     today: "Hard to measure",
     tool: "Performance Monitoring",
     marrow: "Duration-only traces for each on-device and cloud path",
-    live: { label: "Timings below", href: "/firebase-logic#service-performance" },
+    live: { label: "Timings under How we checked", href: "/" },
   },
   {
     problem: "Patients are often offline in clinics",
@@ -97,9 +97,9 @@ export interface JudgingRow {
 export const judgingMap: readonly JudgingRow[] = [
   {
     criterion: "Technological Implementation",
-    where: "Privacy router on every review, the Route lab on this page, `src/lib/ai/hybrid-router.ts`, and automated tests that upload every sample bill.",
+    where: "Privacy router on every review, `src/lib/ai/hybrid-router.ts`, the architecture diagrams on this page, and automated tests that upload every sample bill.",
     links: [
-      { label: "Route lab", href: "/firebase-logic#route-lab" },
+      { label: "Diagrams", href: "/firebase-logic#diagrams" },
       { label: "Review a bill", href: "/" },
     ],
   },
@@ -137,7 +137,7 @@ export function methodologyMarkdownTable(): string {
     cell(row.today),
     cell(row.tool),
     cell(row.marrow),
-    `[${cell(row.live.label)}](${SITE_URL}${row.live.href})`,
+    `[${cell(row.live.label)}](${row.live.href.startsWith("http") ? "" : SITE_URL}${row.live.href})`,
   ].join(" | ")} |`);
   return [header, divider, ...rows].join("\n");
 }
